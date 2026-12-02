@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="apple-mobile-web-app-title" content="デッキ管理">
+<meta name="theme-color" content="#ffffff">
+<title>デッキ使用管理</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --text: #1f2330;
+    --muted: #6b7280;
+    --border: #e2e5ea;
+    --primary: #3b5bdb;
+    --primary-weak: #e7ecff;
+    --original: #2b8a3e;
+    --original-weak: #e6f4ea;
+    --advance: #c2410c;
+    --advance-weak: #fdeee4;
+    --danger: #c92a2a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  header {
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .header-inner { max-width: 1100px; margin: 0 auto; padding: 12px 16px 0; }
+  h1 { font-size: 1.15rem; margin: 0 0 8px; }
+  nav { display: flex; gap: 4px; }
+  nav button {
+    border: none; background: none; padding: 10px 16px; font-size: .95rem;
+    color: var(--muted); cursor: pointer; border-bottom: 3px solid transparent;
+  }
+  nav button.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 18px; margin-bottom: 16px;
+  }
+  .card h2 { font-size: 1rem; margin: 0 0 14px; }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  label.field { display: block; margin-bottom: 14px; }
+  label.field > span { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; }
+  input[type=text], input[type=date], select {
+    width: 100%; max-width: 420px; padding: 10px 12px; font-size: 1rem;
+    border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text);
+  }
+  input[type=date] { max-width: 200px; }
+  input:focus, select:focus { outline: 2px solid var(--primary-weak); border-color: var(--primary); }
+
+  .reg-toggle { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .reg-toggle input { display: none; }
+  .reg-toggle label { padding: 9px 20px; cursor: pointer; font-size: .95rem; background: #fff; }
+  .reg-toggle label + input + label { border-left: 1px solid var(--border); }
+  #reg-original:checked + label { background: var(--original); color: #fff; }
+  #reg-advance:checked + label { background: var(--advance); color: #fff; }
+
+  .btn {
+    display: inline-block; padding: 10px 20px; font-size: .95rem; border-radius: 8px;
+    border: 1px solid var(--primary); background: var(--primary); color: #fff; cursor: pointer;
+  }
+  .btn:hover { filter: brightness(1.08); }
+  .btn.secondary { background: #fff; color: var(--primary); }
+  .btn.danger { background: #fff; color: var(--danger); border-color: var(--danger); }
+  .btn.small { padding: 5px 10px; font-size: .85rem; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+  .message { white-space: pre-line; margin-top: 12px; padding: 10px 12px; border-radius: 8px; font-size: .9rem; display: none; }
+  .message.show { display: block; }
+  .message.ok { background: #e6f4ea; color: #1e6b30; }
+  .message.warn { background: #fff4e5; color: #8a4b00; }
+
+  .hint { font-size: .85rem; color: var(--muted); }
+
+  .badge { display: inline-block; font-size: .75rem; padding: 1px 8px; border-radius: 999px; font-weight: 600; }
+  .badge.original { background: var(--original-weak); color: var(--original); }
+  .badge.advance { background: var(--advance-weak); color: var(--advance); }
+
+  /* 一覧表 */
+  .table-tabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  .table-tabs button {
+    padding: 8px 18px; border-radius: 999px; border: 1px solid var(--border);
+    background: #fff; cursor: pointer; font-size: .95rem;
+  }
+  .table-tabs button.active.original { background: var(--original); border-color: var(--original); color: #fff; }
+  .table-tabs button.active.advance { background: var(--advance); border-color: var(--advance); color: #fff; }
+  .table-wrap { display: inline-block; max-width: 100%; vertical-align: top; overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+  table.matrix { border-collapse: separate; border-spacing: 0; font-size: .9rem; }
+  table.matrix th, table.matrix td {
+    border-bottom: 1px solid var(--border); border-right: 1px solid var(--border);
+    padding: 8px 10px; vertical-align: top; text-align: left; white-space: nowrap;
+  }
+  table.matrix thead th { background: #f0f2f6; position: sticky; top: 0; z-index: 2; }
+  table.matrix th.head-col {
+    position: sticky; left: 0; background: #f8f9fb; z-index: 1; font-weight: 600;
+  }
+  table.matrix thead th.head-col { z-index: 3; background: #e8ebf1; }
+  table.matrix tr:last-child td, table.matrix tr:last-child th { border-bottom: none; }
+  table.matrix td:last-child, table.matrix th:last-child { border-right: none; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 4px; margin: 2px 4px 2px 0;
+    padding: 2px 4px 2px 10px; border-radius: 999px; background: var(--primary-weak); color: #23379b;
+  }
+  table.matrix td .chip { display: flex; width: max-content; }
+  .reg-original .chip { background: var(--original-weak); color: #1e6b30; }
+  .reg-advance .chip { background: var(--advance-weak); color: #8a3a0b; }
+  .chip .deck-name { cursor: pointer; }
+  .chip .deck-name:hover { text-decoration: underline; }
+  .chip button {
+    border: none; background: none; cursor: pointer; color: inherit; opacity: .55;
+    font-size: 1rem; line-height: 1; padding: 0 4px;
+  }
+  .chip button:hover { opacity: 1; }
+  .table-wrap:has(.empty) { display: block; }
+  .empty { padding: 30px; text-align: center; color: var(--muted); }
+  .filter-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .filter-row input[type=date] { width: auto; }
+
+  /* 名前管理 */
+  ul.name-list { list-style: none; padding: 0; margin: 0 0 14px; max-width: 480px; }
+  ul.name-list li {
+    display: flex; align-items: center; gap: 6px; padding: 8px 10px;
+    border: 1px solid var(--border); border-radius: 8px; margin-bottom: 6px; background: #fff;
+  }
+  ul.name-list li .nm { flex: 1; }
+  ul.name-list li button {
+    border: 1px solid var(--border); background: #fff; border-radius: 6px; cursor: pointer;
+    padding: 2px 8px; font-size: .85rem;
+  }
+  ul.name-list li button.del { color: var(--danger); }
+
+  /* 最近の登録 */
+  ul.recent { list-style: none; padding: 0; margin: 0; }
+  ul.recent li { padding: 8px 0; border-bottom: 1px solid var(--border); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: .9rem; }
+  ul.recent li:last-child { border-bottom: none; }
+  ul.recent .d { color: var(--muted); min-width: 92px; }
+
+  /* 保存先の表示 */
+  .status { max-width: 1100px; margin: 0 auto; padding: 4px 16px 6px; font-size: .78rem; }
+  .status.ok { color: #1e6b30; }
+  .status.local, .status.busy { color: var(--muted); }
+  .status.warn { color: #8a4b00; background: #fff4e5; }
+
+  /* ダイアログ */
+  .dlg-wrap {
+    position: fixed; inset: 0; background: rgba(20, 24, 36, .45); z-index: 100;
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .dlg-wrap.show { display: flex; }
+  .dlg { background: #fff; border-radius: 12px; padding: 20px; width: 100%; max-width: 400px; box-shadow: 0 10px 40px rgba(0,0,0,.2); }
+  .dlg h3 { margin: 0 0 8px; font-size: 1rem; }
+  .dlg p { margin: 0 0 14px; white-space: pre-line; }
+  .dlg input { width: 100%; max-width: none; margin-bottom: 14px; }
+  .dlg-btns { display: flex; gap: 8px; justify-content: flex-end; }
+  .btn.danger-fill { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .btn:disabled { opacity: .6; cursor: default; }
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px);
+    background: #1f2330; color: #fff; padding: 10px 18px; border-radius: 999px; font-size: .9rem;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 110;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+
+  /* スマホ */
+  @media (max-width: 600px) {
+    .header-inner { padding: 10px 12px 0; }
+    h1 { font-size: 1.05rem; margin-bottom: 4px; }
+    nav button { padding: 10px 14px; flex: 1; }
+    main { padding: 10px; }
+    .card { padding: 14px; }
+    input[type=text], select { max-width: none; }
+    .btn { padding: 12px 16px; }
+    #entry-form .row .btn { flex: 1; }
+    table.matrix { font-size: .82rem; }
+    table.matrix th, table.matrix td { padding: 6px 7px; }
+    .chip { padding: 1px 2px 1px 8px; }
+    .filter-row { gap: 8px; }
+    .filter-row input[type=date] { padding: 6px 4px; font-size: 16px; width: 140px; }
+    .status { padding: 2px 12px 6px; }
+    .dlg-btns .btn { flex: 1; }
+    ul.name-list li { flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="header-inner">
+    <h1>🃏 デッキ使用管理</h1>
+    <nav>
+      <button data-view="input" class="active">入力</button>
+      <button data-view="table">一覧表</button>
+      <button data-view="settings">設定</button>
+    </nav>
+  </div>
+  <div id="storage-status" class="status busy">読み込み中…</div>
+</header>
+
+<main>
+  <!-- 入力画面 -->
+  <section id="view-input" class="view active">
+    <div class="card">
+      <h2>使用デッキを登録</h2>
+      <form id="entry-form" autocomplete="off">
+        <div class="field" style="margin-bottom:14px">
+          <span class="hint" style="display:block;margin-bottom:4px">レギュレーション</span>
+          <div class="reg-toggle">
+            <input type="radio" name="reg" id="reg-original" value="original" checked>
+            <label for="reg-original">オリジナル</label>
+            <input type="radio" name="reg" id="reg-advance" value="advance">
+            <label for="reg-advance">アドバンス</label>
+          </div>
+        </div>
+        <label class="field">
+          <span>日付</span>
+          <input type="date" id="in-date" required>
+        </label>
+        <label class="field">
+          <span>名前</span>
+          <select id="in-name"></select>
+        </label>
+        <label class="field" id="new-name-field" style="display:none">
+          <span>新しい人の名前（登録すると次回からリストに出ます）</span>
+          <input type="text" id="in-new-name" placeholder="名前を入力">
+        </label>
+        <label class="field">
+          <span>使用デッキ</span>
+          <input type="text" id="in-deck" list="deck-suggestions" placeholder="例：〇〇デッキ" required>
+          <datalist id="deck-suggestions"></datalist>
+        </label>
+        <div class="row">
+          <button type="submit" class="btn">登録する</button>
+          <button type="button" class="btn secondary" id="btn-today">日付を今日にする</button>
+        </div>
+        <div id="form-message" class="message"></div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>最近の登録</h2>
+      <ul class="recent" id="recent-list"></ul>
+    </div>
+  </section>
+
+  <!-- 一覧表 -->
+  <section id="view-table" class="view">
+    <div class="table-tabs">
+      <button data-reg="original" class="original active">オリジナル</button>
+      <button data-reg="advance" class="advance">アドバンス</button>
+    </div>
+    <div class="filter-row">
+      <label class="hint">期間：
+        <input type="date" id="filter-from"> 〜 <input type="date" id="filter-to">
+      </label>
+      <button class="btn secondary small" id="filter-clear">期間をクリア</button>
+      <label class="hint"><input type="checkbox" id="sort-desc"> 新しい日付を左に表示</label>
+    </div>
+    <div id="table-container"></div>
+    <p class="hint" style="margin-top:10px">
+      デッキ名をタップ（クリック）すると変更できます。× で削除します。同じ日・同じ名前で複数登録した場合は同じマスに並んで表示されます。
+    </p>
+  </section>
+
+  <!-- 設定 -->
+  <section id="view-settings" class="view">
+    <div class="card">
+      <h2>名前の管理</h2>
+      <ul class="name-list" id="name-list"></ul>
+      <form id="name-form" class="row" autocomplete="off">
+        <input type="text" id="new-name" placeholder="追加する名前" style="max-width:260px">
+        <button type="submit" class="btn">追加</button>
+      </form>
+      <p class="hint">↑↓ で一覧表の行（名前）の並び順を変更できます。名前を削除しても、その人の過去の記録は残ります。</p>
+    </div>
+
+    <div class="card">
+      <h2>バックアップ</h2>
+      <p class="hint" style="margin-top:0" id="backup-hint"></p>
+      <div class="row">
+        <button class="btn secondary" id="btn-export">バックアップを保存（JSON）</button>
+        <button class="btn secondary" id="btn-import">バックアップから復元</button>
+        <button class="btn secondary" id="btn-csv">一覧をCSVで保存</button>
+        <input type="file" id="import-file" accept="application/json,.json" style="display:none">
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>データの削除</h2>
+      <button class="btn danger" id="btn-clear">すべての使用記録を削除</button>
+    </div>
+  </section>
+</main>
+
+<div id="dlg" class="dlg-wrap" role="dialog" aria-modal="true">
+  <div class="dlg">
+    <h3 id="dlg-title"></h3>
+    <p id="dlg-msg"></p>
+    <input type="text" id="dlg-input">
+    <div class="dlg-btns">
+      <button class="btn secondary" id="dlg-cancel">キャンセル</button>
+      <button class="btn" id="dlg-ok">OK</button>
+    </div>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+
+<script>
+{
+  'use strict';
+
+  const STORAGE_KEY = 'deckTracker.v1';
+  const NEW_NAME = '__new__';
+  const REGS = { original: 'オリジナル', advance: 'アドバンス' };
+
+  // 画面に表示するデータ（保存先から読み込んだ内容）
+  let state = { names: [], entries: [] };
+  let ready = false;
+
+  // ---------- ユーティリティ ----------
+  const $ = (sel) => document.querySelector(sel);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  function uid() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+
+  function todayStr() {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+
+  function formatDate(s) {
+    const [y, m, d] = s.split('-').map(Number);
+    const w = '日月火水木金土'[new Date(y, m - 1, d).getDay()];
+    return `${y}/${m}/${d}(${w})`;
+  }
+
+  // 表用の短い日付（今年なら年を省略）
+  function formatShortDate(s) {
+    const full = formatDate(s);
+    return s.startsWith(`${new Date().getFullYear()}-`) ? full.replace(/^\d+\//, '') : full;
+  }
+
+  function cleanEntry(e) {
+    if (!e || !REGS[e.reg] || !/^\d{4}-\d{2}-\d{2}$/.test(e.date) || !e.name || !e.deck) return null;
+    return {
+      reg: e.reg, date: e.date, name: String(e.name), deck: String(e.deck),
+      createdAt: Number(e.createdAt) || Date.now(),
+    };
+  }
+
+  // ---------- ダイアログ（alert / confirm / prompt の代わり） ----------
+  function dialog({ title = '', message = '', input = null, ok = 'OK', cancel = 'キャンセル', danger = false }) {
+    return new Promise((resolve) => {
+      const wrap = $('#dlg');
+      $('#dlg-title').textContent = title;
+      $('#dlg-title').style.display = title ? 'block' : 'none';
+      $('#dlg-msg').textContent = message;
+      const inp = $('#dlg-input');
+      inp.style.display = input === null ? 'none' : 'block';
+      inp.value = input ?? '';
+      const okBtn = $('#dlg-ok'), cancelBtn = $('#dlg-cancel');
+      okBtn.textContent = ok;
+      okBtn.className = danger ? 'btn danger-fill' : 'btn';
+      cancelBtn.textContent = cancel;
+      cancelBtn.style.display = cancel ? '' : 'none';
+      wrap.classList.add('show');
+      (input === null ? okBtn : inp).focus();
+      if (input !== null) inp.select();
+
+      const done = (val) => {
+        wrap.classList.remove('show');
+        okBtn.onclick = cancelBtn.onclick = inp.onkeydown = wrap.onclick = null;
+        resolve(val);
+      };
+      okBtn.onclick = () => done(input === null ? true : inp.value);
+      cancelBtn.onclick = () => done(input === null ? false : null);
+      inp.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); okBtn.click(); } };
+      wrap.onclick = (ev) => { if (ev.target === wrap) cancelBtn.click(); };
+    });
+  }
+  const notify = (message, title = '') => dialog({ title, message, cancel: '' });
+  const confirmDlg = (message, opts = {}) => dialog({ message, ok: opts.ok || 'OK', danger: !!opts.danger, title: opts.title || '' });
+  const promptDlg = (message, value) => dialog({ message, input: value });
+
+  function toast(text) {
+    const t = $('#toast');
+    t.textContent = text;
+    t.classList.add('show');
+    clearTimeout(toast.t);
+    toast.t = setTimeout(() => t.classList.remove('show'), 2500);
+  }
+
+  function writeError(err) {
+    console.error(err);
+    const code = err && err.code;
+    if (code === 'invalid_argument') return notify('保存できませんでした。入力する権限がない可能性があります。ページの持ち主に「編集者」として招待してもらってください。');
+    if (code === 'quota_exceeded') return notify('保存できる件数の上限に達しました。古い記録を削除してください。');
+    return notify('保存に失敗しました。通信状態を確認して、もう一度お試しください。');
+  }
+
+  // ---------- 保存先 ----------
+  // Claude 上ではアカウントのデータベース（スマホ・PC で共有）、
+  // ファイルとして開いた場合はこの端末のブラウザ（localStorage）に保存する。
+  let store = null;
+
+  function localStore() {
+    const read = () => {
+      try {
+        const d = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+        if (d && Array.isArray(d.names) && Array.isArray(d.entries)) return d;
+      } catch (e) { console.error(e); }
+      return { version: 1, names: [], entries: [] };
+    };
+    let data = read();
+    const commit = () => {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) { console.error(e); }
+      state = { names: [...data.names], entries: data.entries.map((e) => ({ ...e })) };
+      renderAll();
+    };
+    return {
+      kind: 'local',
+      start() { commit(); },
+      async addEntry(e) { data.entries.push({ id: uid(), ...e }); commit(); },
+      async updateEntry(id, patch) {
+        const e = data.entries.find((x) => x.id === id); if (e) Object.assign(e, patch); commit();
+      },
+      async deleteEntry(id) { data.entries = data.entries.filter((x) => x.id !== id); commit(); },
+      async setNames(list) { data.names = [...list]; commit(); },
+      async addName(n) { if (!data.names.includes(n)) data.names.push(n); commit(); },
+      async replaceAll(names, entries) {
+        data = { version: 1, names: [...names], entries: entries.map((e) => ({ id: uid(), ...e })) };
+        commit();
+      },
+    };
+  }
+
+  function cloudStore(db) {
+    const entriesCol = db.collection('entries');
+    const namesDoc = db.doc('meta/names');
+    let gotEntries = false, gotNames = false;
+
+    // 同じドキュメントへの書き込みは1つずつ
+    let namesQueue = Promise.resolve();
+    const queueNames = (list) => (namesQueue = namesQueue.then(() => namesDoc.set({ list: [...list] })));
+
+    // 一度に大量に書くときは少しずつ（呼び出し回数の上限対策）
+    async function runSlowly(tasks, label) {
+      for (let i = 0; i < tasks.length; i++) {
+        if (label) setStatus(`${label}… ${i + 1} / ${tasks.length}`, 'busy');
+        let tries = 0;
+        for (;;) {
+          try { await tasks[i](); break; } catch (err) {
+            if ((err.code === 'unavailable' || err.code === 'resource_exhausted') && tries < 4) {
+              tries++; await sleep(500 * tries + Math.random() * 300); continue;
+            }
+            throw err;
+          }
+        }
+      }
+      if (label) showStorageStatus();
+    }
+
+    return {
+      kind: 'cloud',
+      start() {
+        const timer = setTimeout(() => {
+          if (!gotEntries || !gotNames) setStatus('データに接続できません。通信状態を確認してください（つながると自動で表示されます）。', 'warn');
+        }, 10000);
+        const loaded = () => {
+          if (gotEntries && gotNames) { clearTimeout(timer); showStorageStatus(); }
+        };
+        entriesCol.onSnapshot((snap) => {
+          state.entries = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((e) => cleanEntry(e));
+          if (!snap.metadata.fromCache) gotEntries = true;
+          loaded(); renderAll();
+        }, (err) => { clearTimeout(timer); console.error(err); setStatus('データの読み込みが止まりました。ページを開き直してください。', 'warn'); });
+        namesDoc.onSnapshot((snap) => {
+          const d = snap.exists ? snap.data() : null;
+          state.names = d && Array.isArray(d.list) ? d.list.map(String) : [];
+          if (!snap.metadata.fromCache) gotNames = true;
+          loaded(); renderAll();
+        }, (err) => { clearTimeout(timer); console.error(err); });
+      },
+      async addEntry(e) { await entriesCol.doc(uid()).set(e); },
+      async updateEntry(id, patch) { await entriesCol.doc(id).update(patch); },
+      async deleteEntry(id) { await entriesCol.doc(id).delete(); },
+      async setNames(list) { await queueNames(list); },
+      async addName(n) {
+        await (namesQueue = namesQueue.then(async () => {
+          const snap = await namesDoc.get();
+          const d = snap.exists ? snap.data() : null;
+          const list = d && Array.isArray(d.list) ? d.list.map(String) : [];
+          if (!list.includes(n)) { list.push(n); await namesDoc.set({ list }); }
+        }));
+      },
+      async replaceAll(names, entries) {
+        const old = state.entries.map((e) => e.id);
+        await queueNames(names);
+        await runSlowly(old.map((id) => () => entriesCol.doc(id).delete()), '古い記録を削除中');
+        await runSlowly(entries.map((e) => () => entriesCol.doc(uid()).set(e)), '記録を読み込み中');
+      },
+      runSlowly,
+    };
+  }
+
+  function setStatus(text, type = '') {
+    const el = $('#storage-status');
+    el.textContent = text;
+    el.className = `status ${type}`;
+  }
+
+  function showStorageStatus() {
+    if (!store) return setStatus('読み込み中…', 'busy');
+    if (store.kind === 'cloud') {
+      setStatus('☁ Claude に保存中（スマホ・PC・共有した仲間と同じデータ）', 'ok');
+      $('#backup-hint').textContent = 'データは Claude のアカウントに保存され、スマホと PC で共有されます。念のため、ときどきバックアップを保存しておくと安心です。以前のファイル版で保存したバックアップ（JSON）もここから復元できます。';
+    } else {
+      setStatus('この端末のブラウザに保存中（他の端末とは共有されません）', 'local');
+      $('#backup-hint').textContent = 'データはこの端末のブラウザ内に保存されています。ブラウザのデータ削除で消えてしまうため、定期的なバックアップをおすすめします。';
+    }
+  }
+
+  // Claude 上で開かれているか確認して保存先を決める
+  async function initStore() {
+    showStorageStatus();
+    let hasClaude = false;
+    // Claude 上（埋め込み表示）のときだけ接続を待つ。
+    // ファイルや普通の Web サイトとして開いた場合はすぐにブラウザ保存を使う
+    const embedded = window.parent !== window;
+    for (let i = 0; i < 20 && embedded && location.protocol !== 'file:'; i++) {
+      if (window.claude && typeof window.claude.use === 'function') { hasClaude = true; break; }
+      await sleep(100);
+    }
+    let db = null;
+    if (hasClaude) {
+      try { db = await window.claude.use('db'); } catch (e) { console.error(e); }
+      if (!db) {
+        setStatus('データを保存するには claude.ai にサインインしてください。', 'warn');
+        return;
+      }
+    }
+    store = db ? cloudStore(db) : localStore();
+    ready = true;
+    showStorageStatus();
+    store.start();
+  }
+
+  function requireStore() {
+    if (store) return true;
+    notify('まだデータに接続できていません。少し待ってからお試しください。');
+    return false;
+  }
+
+  // ---------- 画面切り替え ----------
+  let currentView = 'input';
+  document.querySelectorAll('nav button').forEach((b) => {
+    b.addEventListener('click', () => switchView(b.dataset.view));
+  });
+
+  function switchView(name) {
+    currentView = name;
+    document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
+    document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${name}`));
+    renderAll();
+    window.scrollTo(0, 0);
+  }
+
+  function renderAll() {
+    renderNameSelect();
+    renderDeckSuggestions();
+    if (currentView === 'input') renderRecent();
+    if (currentView === 'table') renderTable();
+    if (currentView === 'settings') renderNames();
+  }
+
+  // ---------- 入力画面 ----------
+  $('#in-date').value = todayStr();
+  $('#btn-today').addEventListener('click', () => { $('#in-date').value = todayStr(); });
+
+  document.querySelectorAll('input[name=reg]').forEach((r) => r.addEventListener('change', renderDeckSuggestions));
+  $('#in-name').addEventListener('change', () => {
+    if (toggleNewName()) $('#in-new-name').focus();
+    renderDeckSuggestions();
+  });
+  $('#in-new-name').addEventListener('input', renderDeckSuggestions);
+
+  function currentReg() {
+    return document.querySelector('input[name=reg]:checked').value;
+  }
+
+  function renderNameSelect() {
+    const sel = $('#in-name');
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">選択してください</option>' +
+      state.names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('') +
+      `<option value="${NEW_NAME}">＋ 新しい人を入力する</option>`;
+    if (state.names.includes(prev) || prev === NEW_NAME) sel.value = prev;
+    toggleNewName();
+  }
+
+  function toggleNewName() {
+    const isNew = $('#in-name').value === NEW_NAME;
+    $('#new-name-field').style.display = isNew ? 'block' : 'none';
+    return isNew;
+  }
+
+  // 選択中の名前（「新しい人」の場合は入力欄の値）
+  function selectedName() {
+    return $('#in-name').value === NEW_NAME ? $('#in-new-name').value.trim() : $('#in-name').value;
+  }
+
+  // 過去に入力したデッキ名を候補に出す（選択中の名前が使ったデッキを優先）
+  function renderDeckSuggestions() {
+    const reg = currentReg();
+    const name = selectedName();
+    const count = new Map();
+    for (const e of state.entries) {
+      if (e.reg !== reg) continue;
+      count.set(e.deck, (count.get(e.deck) || 0) + (e.name === name ? 1000 : 1));
+    }
+    const decks = [...count.entries()].sort((a, b) => b[1] - a[1]).map(([d]) => d);
+    $('#deck-suggestions').innerHTML = decks.map((d) => `<option value="${esc(d)}">`).join('');
+  }
+
+  function showMessage(text, type = 'ok') {
+    const el = $('#form-message');
+    el.textContent = text;
+    el.className = `message show ${type}`;
+    clearTimeout(showMessage.t);
+    showMessage.t = setTimeout(() => el.classList.remove('show'), 5000);
+  }
+
+  let submitting = false;
+  $('#entry-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    if (submitting || !requireStore()) return;
+    const reg = currentReg();
+    const date = $('#in-date').value;
+    const name = selectedName();
+    const deck = $('#in-deck').value.trim();
+
+    if (!date) return showMessage('日付を入力してください。', 'warn');
+    if (!name) return showMessage($('#in-name').value === NEW_NAME ? '新しい人の名前を入力してください。' : '名前を選択してください。', 'warn');
+    if (!deck) return showMessage('使用デッキを入力してください。', 'warn');
+
+    const sameCell = state.entries.filter((e) => e.reg === reg && e.date === date && e.name === name);
+    if (sameCell.some((e) => e.deck === deck)) {
+      return showMessage(`${formatDate(date)} の ${name} さんの「${deck}」は既に登録されています。`, 'warn');
+    }
+
+    submitting = true;
+    const btn = $('#entry-form button[type=submit]');
+    btn.disabled = true;
+    try {
+      // 未登録の名前なら名前リストに追加
+      const isNewName = !state.names.includes(name);
+      if (isNewName) await store.addName(name);
+      await store.addEntry({ reg, date, name, deck, createdAt: Date.now() });
+
+      const msg = `${formatDate(date)} の ${name} さんに「${deck}」を${sameCell.length ? '追記' : '登録'}しました（${REGS[reg]}）。`;
+      showMessage(isNewName ? msg + `\n「${name}」さんを名前リストに追加しました。` : msg, 'ok');
+
+      $('#in-deck').value = '';
+      $('#in-new-name').value = '';
+      $('#in-name').value = '';
+      toggleNewName();
+      renderDeckSuggestions();
+    } catch (err) {
+      writeError(err);
+    } finally {
+      submitting = false;
+      btn.disabled = false;
+    }
+  });
+
+  function renderRecent() {
+    const list = [...state.entries].sort((a, b) => b.createdAt - a.createdAt).slice(0, 10);
+    $('#recent-list').innerHTML = list.length
+      ? list.map((e) => `
+        <li>
+          <span class="badge ${e.reg}">${REGS[e.reg]}</span>
+          <span class="d">${esc(formatDate(e.date))}</span>
+          <strong>${esc(e.name)}</strong>
+          <span>${esc(e.deck)}</span>
+        </li>`).join('')
+      : `<li class="hint">${ready ? 'まだ登録がありません。' : '読み込み中…'}</li>`;
+  }
+
+  // ---------- 一覧表 ----------
+  let tableReg = 'original';
+  document.querySelectorAll('.table-tabs button').forEach((b) => {
+    b.addEventListener('click', () => {
+      tableReg = b.dataset.reg;
+      document.querySelectorAll('.table-tabs button').forEach((x) => x.classList.toggle('active', x === b));
+      renderTable();
+    });
+  });
+  ['#filter-from', '#filter-to', '#sort-desc'].forEach((s) => $(s).addEventListener('change', renderTable));
+  $('#filter-clear').addEventListener('click', () => {
+    $('#filter-from').value = ''; $('#filter-to').value = ''; renderTable();
+  });
+
+  // 表に出す名前の順（登録済みの順 → 削除済みだが記録が残っている名前）
+  function orderedNames(entries) {
+    const used = new Set(entries.map((e) => e.name));
+    const names = state.names.filter((n) => used.has(n));
+    for (const n of used) if (!names.includes(n)) names.push(n);
+    return names;
+  }
+
+  function renderTable() {
+    const from = $('#filter-from').value;
+    const to = $('#filter-to').value;
+    const desc = $('#sort-desc').checked;
+
+    const entries = state.entries.filter((e) =>
+      e.reg === tableReg && (!from || e.date >= from) && (!to || e.date <= to));
+
+    if (!entries.length) {
+      $('#table-container').innerHTML = `<div class="table-wrap"><div class="empty">${ready ? `${REGS[tableReg]}の記録はまだありません。` : '読み込み中…'}</div></div>`;
+      return;
+    }
+
+    const names = orderedNames(entries);
+    const dates = [...new Set(entries.map((e) => e.date))].sort();
+    if (desc) dates.reverse();
+
+    // 日付×名前 → デッキ一覧
+    const cell = new Map();
+    for (const e of [...entries].sort((a, b) => a.createdAt - b.createdAt)) {
+      const key = `${e.date}\u0000${e.name}`;
+      if (!cell.has(key)) cell.set(key, []);
+      cell.get(key).push(e);
+    }
+
+    // 縦＝名前、横＝日付
+    let html = `<div class="table-wrap reg-${tableReg}"><table class="matrix"><thead><tr><th class="head-col">名前</th>`;
+    html += dates.map((d) => `<th title="${esc(formatDate(d))}">${esc(formatShortDate(d))}</th>`).join('');
+    html += '</tr></thead><tbody>';
+    for (const n of names) {
+      html += `<tr><th class="head-col">${esc(n)}${state.names.includes(n) ? '' : ' <span class="hint">(削除済)</span>'}</th>`;
+      for (const d of dates) {
+        const list = cell.get(`${d}\u0000${n}`) || [];
+        html += '<td>' + list.map((e) => `
+          <span class="chip">
+            <span class="deck-name" data-edit="${esc(e.id)}" title="タップで編集">${esc(e.deck)}</span>
+            <button data-del="${esc(e.id)}" title="削除" aria-label="削除">×</button>
+          </span>`).join('') + '</td>';
+      }
+      html += '</tr>';
+    }
+    html += '</tbody></table></div>';
+    $('#table-container').innerHTML = html;
+  }
+
+  $('#table-container').addEventListener('click', async (ev) => {
+    const del = ev.target.closest('[data-del]');
+    const edit = ev.target.closest('[data-edit]');
+    if (!del && !edit) return;
+    if (!requireStore()) return;
+    const id = (del || edit).dataset[del ? 'del' : 'edit'];
+    const e = state.entries.find((x) => x.id === id);
+    if (!e) return;
+    try {
+      if (del) {
+        if (await confirmDlg(`${formatDate(e.date)} ${e.name} さんの「${e.deck}」を削除しますか？`, { ok: '削除', danger: true })) {
+          await store.deleteEntry(e.id);
+          toast('削除しました');
+        }
+      } else {
+        const v = await promptDlg(`${formatDate(e.date)} ${e.name} さんの使用デッキを編集`, e.deck);
+        if (v === null) return;
+        const deck = v.trim();
+        if (!deck) return notify('デッキ名が空です。削除する場合は × を押してください。');
+        if (deck !== e.deck) { await store.updateEntry(e.id, { deck }); toast('変更しました'); }
+      }
+    } catch (err) { writeError(err); }
+  });
+
+  // ---------- 設定：名前管理 ----------
+  function renderNames() {
+    $('#name-list').innerHTML = state.names.length
+      ? state.names.map((n, i) => `
+        <li>
+          <span class="nm">${esc(n)}</span>
+          <button data-up="${i}" ${i === 0 ? 'disabled' : ''} title="上へ">↑</button>
+          <button data-down="${i}" ${i === state.names.length - 1 ? 'disabled' : ''} title="下へ">↓</button>
+          <button data-rename="${i}">名前変更</button>
+          <button data-remove="${i}" class="del">削除</button>
+        </li>`).join('')
+      : `<li class="hint">${ready ? 'まだ名前が登録されていません。' : '読み込み中…'}</li>`;
+  }
+
+  $('#name-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    if (!requireStore()) return;
+    const n = $('#new-name').value.trim();
+    if (!n) return;
+    if (state.names.includes(n)) return notify(`「${n}」は既に登録されています。`);
+    try {
+      await store.addName(n);
+      $('#new-name').value = '';
+    } catch (err) { writeError(err); }
+  });
+
+  $('#name-list').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button');
+    if (!b || !requireStore()) return;
+    const names = [...state.names];
+    try {
+      if (b.dataset.up !== undefined) {
+        const i = +b.dataset.up; [names[i - 1], names[i]] = [names[i], names[i - 1]];
+        await store.setNames(names);
+      } else if (b.dataset.down !== undefined) {
+        const i = +b.dataset.down; [names[i + 1], names[i]] = [names[i], names[i + 1]];
+        await store.setNames(names);
+      } else if (b.dataset.rename !== undefined) {
+        const i = +b.dataset.rename;
+        const old = names[i];
+        const v = await promptDlg(`「${old}」の新しい名前（過去の記録の名前も変更されます）`, old);
+        if (v === null) return;
+        const nn = v.trim();
+        if (!nn || nn === old) return;
+        if (names.includes(nn)) return notify(`「${nn}」は既に登録されています。`);
+        names[i] = nn;
+        await store.setNames(names);
+        const targets = state.entries.filter((e) => e.name === old).map((e) => e.id);
+        if (store.runSlowly) await store.runSlowly(targets.map((id) => () => store.updateEntry(id, { name: nn })), '名前を変更中');
+        else for (const id of targets) await store.updateEntry(id, { name: nn });
+        toast('名前を変更しました');
+      } else if (b.dataset.remove !== undefined) {
+        const i = +b.dataset.remove;
+        if (!await confirmDlg(`「${names[i]}」をドロップダウンから削除しますか？\n（過去の記録は残ります）`, { ok: '削除', danger: true })) return;
+        names.splice(i, 1);
+        await store.setNames(names);
+      }
+    } catch (err) { writeError(err); }
+  });
+
+  // ---------- 設定：バックアップ ----------
+  async function download(filename, text, type) {
+    let dl = null;
+    if (window.claude && typeof window.claude.use === 'function') {
+      try { dl = await window.claude.use('downloads'); } catch (e) { console.error(e); }
+    }
+    if (dl) {
+      try { await dl.save({ filename, data: new Blob([text], { type }) }); } catch (e) { console.error(e); }
+      return;
+    }
+    const blob = new Blob([text], { type });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  $('#btn-export').addEventListener('click', () => {
+    const data = {
+      version: 1,
+      names: state.names,
+      entries: state.entries.map(({ reg, date, name, deck, createdAt }) => ({ reg, date, name, deck, createdAt })),
+    };
+    download(`deck-tracker-backup-${todayStr()}.json`, JSON.stringify(data, null, 2), 'application/json');
+  });
+
+  $('#btn-import').addEventListener('click', () => { if (requireStore()) $('#import-file').click(); });
+  $('#import-file').addEventListener('change', async (ev) => {
+    const file = ev.target.files[0];
+    ev.target.value = '';
+    if (!file) return;
+    let names, entries;
+    try {
+      const d = JSON.parse(await file.text());
+      if (!Array.isArray(d.names) || !Array.isArray(d.entries)) throw new Error('バックアップの形式ではありません');
+      names = [...new Set(d.names.map(String).filter(Boolean))];
+      entries = d.entries.map(cleanEntry).filter(Boolean);
+      for (const e of entries) if (!names.includes(e.name)) names.push(e.name);
+    } catch (e) {
+      return notify('読み込みに失敗しました：' + e.message);
+    }
+    if (!await confirmDlg(`名前 ${names.length} 件、記録 ${entries.length} 件を読み込みます。\n現在のデータ（記録 ${state.entries.length} 件）は置き換えられます。よろしいですか？`, { ok: '復元する', danger: true })) return;
+    try {
+      await store.replaceAll(names, entries);
+      notify('復元しました。');
+    } catch (err) { writeError(err); }
+  });
+
+  // CSV：レギュレーション別に、縦＝名前・横＝日付の表を出力
+  $('#btn-csv').addEventListener('click', () => {
+    const q = (s) => `"${String(s).replace(/"/g, '""')}"`;
+    const lines = [];
+    for (const reg of Object.keys(REGS)) {
+      const entries = state.entries.filter((e) => e.reg === reg);
+      if (!entries.length) continue;
+      const names = orderedNames(entries);
+      const dates = [...new Set(entries.map((e) => e.date))].sort();
+      lines.push(q(`【${REGS[reg]}】`));
+      lines.push(['名前', ...dates].map(q).join(','));
+      for (const n of names) {
+        lines.push([n, ...dates.map((d) => entries
+          .filter((e) => e.date === d && e.name === n)
+          .sort((a, b) => a.createdAt - b.createdAt)
+          .map((e) => e.deck).join(' / '))].map(q).join(','));
+      }
+      lines.push('');
+    }
+    if (!lines.length) return notify('記録がありません。');
+    download(`deck-tracker-${todayStr()}.csv`, '﻿' + lines.join('\r\n'), 'text/csv');
+  });
+
+  $('#btn-clear').addEventListener('click', async () => {
+    if (!requireStore()) return;
+    if (!state.entries.length) return notify('記録はありません。');
+    if (!await confirmDlg(`使用記録 ${state.entries.length} 件をすべて削除します。\n（名前の一覧は残ります）\n本当によろしいですか？`, { ok: 'すべて削除', danger: true })) return;
+    try {
+      await store.replaceAll(state.names, []);
+      notify('削除しました。');
+    } catch (err) { writeError(err); }
+  });
+
+  // ---------- 初期表示 ----------
+  renderAll();
+  initStore();
+}
+</script>
+</body>
+</html>
