@@ -1004,7 +1004,7 @@
         const list = cell.get(`${d}\u0000${n}`) || [];
         html += '<td>' + list.map((e) => `
           <span class="chip">
-            <span class="deck-name" data-edit="${esc(e.id)}" title="タップで編集">${handEmo(e)}${esc(e.deck)}</span>
+            <span class="deck-name" data-edit="${esc(e.id)}" title="タップで編集">${esc(e.deck)}${handEmo(e) ? ` ${handEmo(e)}` : ''}</span>
             <button data-del="${esc(e.id)}" title="削除" aria-label="削除">×</button>
           </span>`).join('') + '</td>';
       }
