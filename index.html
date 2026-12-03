@@ -173,6 +173,19 @@
   table.stats th:first-child { text-align: left; }
   table.stats thead th { background: #f0f2f6; font-size: .82rem; color: var(--muted); font-weight: 600; }
   table.stats tr.total th, table.stats tr.total td { font-weight: 700; background: #f8f9fb; border-bottom: none; }
+  details.deck-stats { background: #fff; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 14px; }
+  details.deck-stats summary { padding: 10px 14px; font-weight: 600; cursor: pointer; }
+  .deck-stats-body { padding: 0 12px 12px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 10px; }
+  .seg button { border: none; background: #fff; padding: 8px 14px; font-size: .85rem; cursor: pointer; color: var(--text); min-height: 38px; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button.on { background: var(--primary); color: #fff; font-weight: 600; }
+  .deck-stats table.stats { width: 100%; }
+  .deck-stats table.stats th:first-child { white-space: normal; overflow-wrap: anywhere; min-width: 7em; }
+  .scroll-x { overflow-x: auto; }
+  .deck-stats tr.none th { color: var(--muted); font-weight: 400; }
+  .rate-bar { display: block; height: 4px; border-radius: 2px; background: #eef0f4; margin-top: 4px; overflow: hidden; }
+  .rate-bar i { display: block; height: 100%; background: var(--original); }
   .day { background: #fff; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 12px; overflow: hidden; }
   .day-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; background: #f0f2f6; font-weight: 600; font-size: .92rem; }
   .day-head .sum { font-weight: 400; color: var(--muted); font-size: .85rem; }
@@ -239,6 +252,11 @@
     nav button { padding: 10px 4px; flex: 1; font-size: .9rem; }
     table.stats { min-width: 0; width: 100%; }
     table.stats th, table.stats td { padding: 7px 8px; }
+    .deck-stats-body { padding: 0 8px 10px; }
+    .deck-stats table.stats { font-size: .82rem; }
+    .deck-stats table.stats th, .deck-stats table.stats td { padding: 6px 5px; }
+    .deck-stats table.stats th:first-child { min-width: 5.5em; padding-left: 8px; }
+    .seg button { padding: 8px 10px; }
     main { padding: 10px; }
     .card { padding: 14px; }
     input[type=text], select { max-width: none; }
@@ -361,9 +379,19 @@
       <button data-reg="all" class="all">全体</button>
     </div>
     <div class="stats-sticky" id="stats"></div>
+    <details class="deck-stats" open>
+      <summary>デッキ別勝率</summary>
+      <div class="deck-stats-body">
+        <div class="seg" id="deck-mode">
+          <button type="button" data-v="mine" class="on">自分のデッキ別</button>
+          <button type="button" data-v="opp">対戦相手のデッキ別</button>
+        </div>
+        <div id="deck-stats"></div>
+      </div>
+    </details>
     <div id="games"></div>
     <datalist id="my-deck-suggestions"></datalist>
-    <p class="hint">試合をタップすると編集・削除できます。日付の下のボタンで、その日に自分が使ったデッキを記録できます。</p>
+    <p class="hint">試合をタップすると編集・削除できます。日付の下のボタンで、その日に自分が使ったデッキを記録できます。デッキ別勝率の「先攻」「後攻」は、それぞれ先攻・後攻のときの勝率です。</p>
   </section>
 
   <!-- 設定 -->
@@ -1036,6 +1064,8 @@
         <tr class="${i === 2 ? 'total' : ''}"><th>${label}</th><td>${c.n}</td><td>${c.w}</td><td>${c.l}</td><td>${c.rate}</td></tr>`).join('')}
       </tbody></table>`;
 
+    renderDeckStats(games, count);
+
     if (!games.length) {
       $('#games').innerHTML = `<div class="day"><div class="empty">${ready
         ? '戦績はまだありません。<br>入力画面で「戦績を入力する」にチェックを入れて登録してください。'
@@ -1079,6 +1109,39 @@
         </ul>
       </section>`;
     }).join('');
+  }
+
+  // デッキ別勝率：自分のデッキ（日付ごとに記録したもの）／対戦相手のデッキ
+  let deckMode = 'mine';
+  $('#deck-mode').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-v]');
+    if (!b) return;
+    deckMode = b.dataset.v;
+    $('#deck-mode').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    renderRecord();
+  });
+
+  function renderDeckStats(games, count) {
+    if (!games.length) { $('#deck-stats').innerHTML = '<p class="hint" style="margin:0">戦績がまだありません。</p>'; return; }
+    const groups = new Map();
+    const NONE = '\u0000';
+    for (const e of games) {
+      const key = deckMode === 'mine' ? (state.myDecks[myKey(e.reg, e.date)] || NONE) : e.deck;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(e);
+    }
+    const rows = [...groups.entries()]
+      .map(([deck, list]) => ({ deck, c: count(list), turnRate: (t) => count(list.filter((e) => e.turn === t)).rate }))
+      .sort((a, b) => (a.deck === NONE) - (b.deck === NONE) || b.c.n - a.c.n || b.c.w - a.c.w);
+    $('#deck-stats').innerHTML = `<div class="scroll-x"><table class="stats">
+      <thead><tr><th>${deckMode === 'mine' ? '自分のデッキ' : '相手のデッキ'}</th><th>勝敗</th><th>勝率</th><th>先攻</th><th>後攻</th></tr></thead>
+      <tbody>${rows.map(({ deck, c, turnRate }) => `
+        <tr class="${deck === NONE ? 'none' : ''}">
+          <th>${deck === NONE ? '（未入力）' : esc(deck)}<span class="rate-bar"><i style="width:${c.n ? Math.round(c.w / c.n * 100) : 0}%"></i></span></th>
+          <td>${c.w}-${c.l}</td><td><b>${c.rate}</b></td><td>${turnRate('first')}</td><td>${turnRate('second')}</td>
+        </tr>`).join('')}
+      </tbody></table></div>
+      ${deckMode === 'mine' && groups.has(NONE) ? '<p class="hint" style="margin:8px 0 0">「（未入力）」は自分のデッキを入力していない日の試合です。下の日付ごとの「＋ 自分のデッキを入力」から入力できます。</p>' : ''}`;
   }
 
   $('#games').addEventListener('click', async (ev) => {
