@@ -176,6 +176,17 @@
   .day { background: #fff; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 12px; overflow: hidden; }
   .day-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; background: #f0f2f6; font-weight: 600; font-size: .92rem; }
   .day-head .sum { font-weight: 400; color: var(--muted); font-size: .85rem; }
+  .day-head { flex-wrap: wrap; }
+  .day-head .dt { margin-right: auto; }
+  .my-decks { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+  .my-deck {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 12px;
+    border: 1px solid #c9ced8; border-radius: 999px; background: #fff; color: var(--text);
+    font-size: .85rem; font-weight: 400; cursor: pointer; max-width: 100%;
+  }
+  .my-deck b { font-weight: 700; overflow-wrap: anywhere; text-align: left; }
+  .my-deck.empty-deck { border-style: dashed; color: var(--muted); }
+  .my-deck:hover { border-color: var(--primary); }
   ul.games { list-style: none; margin: 0; padding: 0; }
   ul.games li { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 9px 12px; border-top: 1px solid var(--border); cursor: pointer; }
   ul.games li:first-child { border-top: none; }
@@ -216,7 +227,7 @@
   .toast {
     position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px);
     background: #1f2330; color: #fff; padding: 10px 18px; border-radius: 999px; font-size: .9rem;
-    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 110;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 110; white-space: nowrap;
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
@@ -351,7 +362,8 @@
     </div>
     <div class="stats-sticky" id="stats"></div>
     <div id="games"></div>
-    <p class="hint">試合をタップすると編集・削除できます。</p>
+    <datalist id="my-deck-suggestions"></datalist>
+    <p class="hint">試合をタップすると編集・削除できます。日付の下のボタンで、その日に自分が使ったデッキを記録できます。</p>
   </section>
 
   <!-- 設定 -->
@@ -444,7 +456,7 @@
   const OUTCOMES = { win: '勝ち', lose: '負け' };
 
   // 画面に表示するデータ（保存先から読み込んだ内容）
-  let state = { names: [], entries: [] };
+  let state = { names: [], entries: [], myDecks: {} };
   let ready = false;
 
   // ---------- ユーティリティ ----------
@@ -488,6 +500,18 @@
     return out;
   }
 
+  // 自分のデッキ：日付×レギュレーションごとに1つ（キー：original_2026-12-03）
+  const myKey = (reg, date) => `${reg}_${date}`;
+  function cleanMyDecks(m) {
+    const out = {};
+    if (m && typeof m === 'object') {
+      for (const [k, v] of Object.entries(m)) {
+        if (/^(original|advance)_\d{4}-\d{2}-\d{2}$/.test(k) && typeof v === 'string' && v.trim()) out[k] = v.trim();
+      }
+    }
+    return out;
+  }
+
   const hasRecord = (e) => !!(TURNS[e.turn] && OUTCOMES[e.outcome]);
   const handEmo = (e) => (HANDS[e.hand] ? HANDS[e.hand].emo : '');
 
@@ -512,7 +536,7 @@
   }
 
   // ---------- ダイアログ（alert / confirm / prompt の代わり） ----------
-  function dialog({ title = '', message = '', input = null, ok = 'OK', cancel = 'キャンセル', danger = false }) {
+  function dialog({ title = '', message = '', input = null, ok = 'OK', cancel = 'キャンセル', danger = false, list = '' }) {
     return new Promise((resolve) => {
       const wrap = $('#dlg');
       $('#dlg-title').textContent = title;
@@ -521,6 +545,7 @@
       const inp = $('#dlg-input');
       inp.style.display = input === null ? 'none' : 'block';
       inp.value = input ?? '';
+      if (list) inp.setAttribute('list', list); else inp.removeAttribute('list');
       const okBtn = $('#dlg-ok'), cancelBtn = $('#dlg-cancel');
       okBtn.textContent = ok;
       okBtn.className = danger ? 'btn danger-fill' : 'btn';
@@ -577,7 +602,7 @@
     let data = read();
     const commit = () => {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) { console.error(e); }
-      state = { names: [...data.names], entries: data.entries.map((e) => ({ ...e })) };
+      state = { names: [...data.names], entries: data.entries.map((e) => ({ ...e })), myDecks: cleanMyDecks(data.myDecks) };
       renderAll();
     };
     return {
@@ -590,8 +615,13 @@
       async deleteEntry(id) { data.entries = data.entries.filter((x) => x.id !== id); commit(); },
       async setNames(list) { data.names = [...list]; commit(); },
       async addName(n) { if (!data.names.includes(n)) data.names.push(n); commit(); },
-      async replaceAll(names, entries) {
-        data = { version: 1, names: [...names], entries: entries.map((e) => ({ id: uid(), ...e })) };
+      async setMyDeck(reg, date, deck) {
+        data.myDecks = cleanMyDecks(data.myDecks);
+        if (deck) data.myDecks[myKey(reg, date)] = deck; else delete data.myDecks[myKey(reg, date)];
+        commit();
+      },
+      async replaceAll(names, entries, myDecks = {}) {
+        data = { version: 1, names: [...names], entries: entries.map((e) => ({ id: uid(), ...e })), myDecks: cleanMyDecks(myDecks) };
         commit();
       },
     };
@@ -600,6 +630,7 @@
   function cloudStore(db) {
     const entriesCol = db.collection('entries');
     const namesDoc = db.doc('meta/names');
+    const myDecksCol = db.collection('mydecks');
     let gotEntries = false, gotNames = false;
 
     // 同じドキュメントへの書き込みは1つずつ
@@ -643,6 +674,12 @@
           if (!snap.metadata.fromCache) gotNames = true;
           loaded(); renderAll();
         }, (err) => { clearTimeout(timer); console.error(err); });
+        myDecksCol.onSnapshot((snap) => {
+          const m = {};
+          for (const d of snap.docs) { const v = d.data(); if (v && typeof v.deck === 'string') m[d.id] = v.deck; }
+          state.myDecks = cleanMyDecks(m);
+          renderAll();
+        }, (err) => console.error(err));
       },
       async addEntry(e) { await entriesCol.doc(uid()).set(e); },
       async updateEntry(id, patch) { await entriesCol.doc(id).update(patch); },
@@ -656,11 +693,21 @@
           if (!list.includes(n)) { list.push(n); await namesDoc.set({ list }); }
         }));
       },
-      async replaceAll(names, entries) {
+      async setMyDeck(reg, date, deck) {
+        const ref = myDecksCol.doc(myKey(reg, date));
+        if (deck) await ref.set({ reg, date, deck }); else await ref.delete();
+      },
+      async replaceAll(names, entries, myDecks = {}) {
         const old = state.entries.map((e) => e.id);
+        const oldMy = Object.keys(state.myDecks);
         await queueNames(names);
         await runSlowly(old.map((id) => () => entriesCol.doc(id).delete()), '古い記録を削除中');
+        await runSlowly(oldMy.map((k) => () => myDecksCol.doc(k).delete()), '古い記録を削除中');
         await runSlowly(entries.map((e) => () => entriesCol.doc(uid()).set(e)), '記録を読み込み中');
+        await runSlowly(Object.entries(cleanMyDecks(myDecks)).map(([k, deck]) => () => {
+          const [reg, date] = k.split('_');
+          return myDecksCol.doc(k).set({ reg, date, deck });
+        }), '記録を読み込み中');
       },
       runSlowly,
     };
@@ -1007,7 +1054,15 @@
       const list = byDate.get(d);
       const c = count(list);
       return `<section class="day">
-        <div class="day-head"><span>${esc(formatDate(d))}</span><span class="sum">${c.n}戦 ${c.w}勝${c.l}敗</span></div>
+        <div class="day-head">
+          <span class="dt">${esc(formatDate(d))}</span><span class="sum">${c.n}戦 ${c.w}勝${c.l}敗</span>
+          <div class="my-decks">${[...new Set(list.map((e) => e.reg))].sort().reverse().map((reg) => {
+            const mine = state.myDecks[myKey(reg, d)];
+            const badge = recReg === 'all' ? `<span class="badge ${reg}">${REGS[reg]}</span>` : '';
+            return `<button type="button" class="my-deck${mine ? '' : ' empty-deck'}" data-my="${reg}|${esc(d)}">${badge}${mine
+              ? `自分：<b>${esc(mine)}</b> ✏️` : '＋ 自分のデッキを入力'}</button>`;
+          }).join('')}</div>
+        </div>
         <ul class="games">${list.map((e, i) => `
           <li data-edit="${esc(e.id)}">
             <span class="g-no">${i + 1}</span>
@@ -1026,7 +1081,29 @@
     }).join('');
   }
 
-  $('#games').addEventListener('click', (ev) => {
+  $('#games').addEventListener('click', async (ev) => {
+    const my = ev.target.closest('[data-my]');
+    if (my) {
+      if (!requireStore()) return;
+      const [reg, date] = my.dataset.my.split('|');
+      const cur = state.myDecks[myKey(reg, date)] || '';
+      // 候補：これまでの自分のデッキ ＋ 登録済みのデッキ名
+      const cands = [...new Set([...Object.values(state.myDecks), ...state.entries.filter((e) => e.reg === reg).map((e) => e.deck)])];
+      $('#my-deck-suggestions').innerHTML = cands.map((x) => `<option value="${esc(x)}">`).join('');
+      const v = await dialog({
+        title: '自分のデッキ',
+        message: `${formatDate(date)}・${REGS[reg]}\n空にして保存すると消去します。`,
+        input: cur, ok: '保存', list: 'my-deck-suggestions',
+      });
+      if (v === null) return;
+      const deck = v.trim();
+      if (deck === cur) return;
+      try {
+        await store.setMyDeck(reg, date, deck);
+        toast(deck ? '自分のデッキを保存しました' : '消去しました');
+      } catch (err) { writeError(err); }
+      return;
+    }
     const li = ev.target.closest('[data-edit]');
     if (!li || !requireStore()) return;
     const e = state.entries.find((x) => x.id === li.dataset.edit);
@@ -1174,6 +1251,7 @@
       version: 1,
       names: state.names,
       entries: state.entries.map(cleanEntry).filter(Boolean),
+      myDecks: state.myDecks,
     };
     download(`deck-tracker-backup-${todayStr()}.json`, JSON.stringify(data, null, 2), 'application/json');
   });
@@ -1183,19 +1261,20 @@
     const file = ev.target.files[0];
     ev.target.value = '';
     if (!file) return;
-    let names, entries;
+    let names, entries, myDecks;
     try {
       const d = JSON.parse(await file.text());
       if (!Array.isArray(d.names) || !Array.isArray(d.entries)) throw new Error('バックアップの形式ではありません');
       names = [...new Set(d.names.map(String).filter(Boolean))];
       entries = d.entries.map(cleanEntry).filter(Boolean);
       for (const e of entries) if (!names.includes(e.name)) names.push(e.name);
+      myDecks = cleanMyDecks(d.myDecks);
     } catch (e) {
       return notify('読み込みに失敗しました：' + e.message);
     }
     if (!await confirmDlg(`名前 ${names.length} 件、記録 ${entries.length} 件を読み込みます。\n現在のデータ（記録 ${state.entries.length} 件）は置き換えられます。よろしいですか？`, { ok: '復元する', danger: true })) return;
     try {
-      await store.replaceAll(names, entries);
+      await store.replaceAll(names, entries, myDecks);
       notify('復元しました。');
     } catch (err) { writeError(err); }
   });
@@ -1228,9 +1307,9 @@
     if (!state.entries.length) return notify('記録がありません。');
     const q = (s) => `"${String(s).replace(/"/g, '""')}"`;
     const rows = [...state.entries].sort((a, b) => (a.date === b.date ? a.createdAt - b.createdAt : a.date < b.date ? -1 : 1));
-    const lines = [['日付', 'レギュレーション', '名前', '使用デッキ', 'じゃんけん', '先攻/後攻', '勝敗'].map(q).join(',')];
+    const lines = [['日付', 'レギュレーション', '自分のデッキ', '名前', '使用デッキ', 'じゃんけん', '先攻/後攻', '勝敗'].map(q).join(',')];
     for (const e of rows) {
-      lines.push([e.date, REGS[e.reg], e.name, e.deck, HANDS[e.hand] ? HANDS[e.hand].label : '',
+      lines.push([e.date, REGS[e.reg], state.myDecks[myKey(e.reg, e.date)] || '', e.name, e.deck, HANDS[e.hand] ? HANDS[e.hand].label : '',
         hasRecord(e) ? TURNS[e.turn] : '', hasRecord(e) ? OUTCOMES[e.outcome] : ''].map(q).join(','));
     }
     download(`deck-tracker-records-${todayStr()}.csv`, '\uFEFF' + lines.join('\r\n'), 'text/csv');
@@ -1239,9 +1318,9 @@
   $('#btn-clear').addEventListener('click', async () => {
     if (!requireStore()) return;
     if (!state.entries.length) return notify('記録はありません。');
-    if (!await confirmDlg(`使用記録 ${state.entries.length} 件をすべて削除します。\n（名前の一覧は残ります）\n本当によろしいですか？`, { ok: 'すべて削除', danger: true })) return;
+    if (!await confirmDlg(`使用記録 ${state.entries.length} 件をすべて削除します。\n（自分のデッキの記録も削除されます。名前の一覧は残ります）\n本当によろしいですか？`, { ok: 'すべて削除', danger: true })) return;
     try {
-      await store.replaceAll(state.names, []);
+      await store.replaceAll(state.names, [], {});
       notify('削除しました。');
     } catch (err) { writeError(err); }
   });
