@@ -148,6 +148,52 @@
   ul.recent li:last-child { border-bottom: none; }
   ul.recent .d { color: var(--muted); min-width: 92px; }
 
+  /* じゃんけん・戦績の入力 */
+  .sub-label { font-size: .85rem; color: var(--muted); margin: 0 0 4px; }
+  .choice { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .choice button {
+    min-width: 72px; min-height: 44px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 10px;
+    background: #fff; color: var(--text); cursor: pointer; font-size: .9rem;
+    display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  }
+  .choice.hand button .emo { font-size: 1.6rem; line-height: 1.1; }
+  .choice button.on { border-color: var(--primary); background: var(--primary-weak); color: #23379b; font-weight: 600; box-shadow: inset 0 0 0 1px var(--primary); }
+  .choice.outcome button.on[data-v=win] { background: #e6f4ea; border-color: var(--original); color: #1e6b30; box-shadow: inset 0 0 0 1px var(--original); }
+  .choice.outcome button.on[data-v=lose] { background: #fdecec; border-color: var(--danger); color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
+  .check { display: flex; align-items: center; gap: 8px; font-size: .95rem; margin-bottom: 12px; cursor: pointer; width: max-content; }
+  .check input { width: 20px; height: 20px; margin: 0; }
+  .record-box { border: 1px dashed #c9ced8; border-radius: 10px; padding: 12px 12px 0; margin-bottom: 14px; background: #fafbfc; }
+  .record-box[hidden] { display: none; }
+
+  /* 戦績管理 */
+  .table-tabs button.active.all { background: #1f2330; border-color: #1f2330; color: #fff; }
+  .stats-sticky { position: sticky; top: var(--header-h, 0px); z-index: 5; background: var(--bg); padding: 4px 0 12px; }
+  table.stats { border-collapse: separate; border-spacing: 0; background: #fff; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; font-size: .9rem; min-width: 320px; }
+  table.stats th, table.stats td { padding: 7px 14px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  table.stats th:first-child { text-align: left; }
+  table.stats thead th { background: #f0f2f6; font-size: .82rem; color: var(--muted); font-weight: 600; }
+  table.stats tr.total th, table.stats tr.total td { font-weight: 700; background: #f8f9fb; border-bottom: none; }
+  .day { background: #fff; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 12px; overflow: hidden; }
+  .day-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; background: #f0f2f6; font-weight: 600; font-size: .92rem; }
+  .day-head .sum { font-weight: 400; color: var(--muted); font-size: .85rem; }
+  ul.games { list-style: none; margin: 0; padding: 0; }
+  ul.games li { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 9px 12px; border-top: 1px solid var(--border); cursor: pointer; }
+  ul.games li:first-child { border-top: none; }
+  ul.games li:hover { background: #fafbfc; }
+  .g-no { color: var(--muted); font-size: .8rem; text-align: right; }
+  .g-main .nm { font-weight: 600; margin-right: 6px; }
+  .g-main .dk { display: block; color: var(--muted); font-size: .88rem; overflow-wrap: anywhere; }
+  .g-side { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+  .turn { font-size: .78rem; padding: 2px 8px; border-radius: 6px; background: #eef0f4; }
+  .res { font-weight: 700; font-size: .85rem; padding: 2px 10px; border-radius: 999px; }
+  .res.win { background: #e6f4ea; color: #1e6b30; }
+  .res.lose { background: #fdecec; color: var(--danger); }
+  .hand-emo { font-size: 1.05rem; }
+
+  /* 編集ダイアログ */
+  .dlg.wide { max-width: 440px; max-height: calc(100vh - 32px); overflow-y: auto; }
+  .dlg .dlg-btns .left { margin-right: auto; }
+
   /* 保存先の表示 */
   .status { max-width: 1100px; margin: 0 auto; padding: 4px 16px 6px; font-size: .78rem; }
   .status.ok { color: #1e6b30; }
@@ -163,7 +209,7 @@
   .dlg { background: #fff; border-radius: 12px; padding: 20px; width: 100%; max-width: 400px; box-shadow: 0 10px 40px rgba(0,0,0,.2); }
   .dlg h3 { margin: 0 0 8px; font-size: 1rem; }
   .dlg p { margin: 0 0 14px; white-space: pre-line; }
-  .dlg input { width: 100%; max-width: none; margin-bottom: 14px; }
+  #dlg-input { width: 100%; max-width: none; margin-bottom: 14px; }
   .dlg-btns { display: flex; gap: 8px; justify-content: flex-end; }
   .btn.danger-fill { background: var(--danger); border-color: var(--danger); color: #fff; }
   .btn:disabled { opacity: .6; cursor: default; }
@@ -179,7 +225,9 @@
   @media (max-width: 600px) {
     .header-inner { padding: 10px 12px 0; }
     h1 { font-size: 1.05rem; margin-bottom: 4px; }
-    nav button { padding: 10px 14px; flex: 1; }
+    nav button { padding: 10px 4px; flex: 1; font-size: .9rem; }
+    table.stats { min-width: 0; width: 100%; }
+    table.stats th, table.stats td { padding: 7px 8px; }
     main { padding: 10px; }
     .card { padding: 14px; }
     input[type=text], select { max-width: none; }
@@ -191,7 +239,7 @@
     .filter-row { gap: 8px; }
     .filter-row input[type=date] { padding: 6px 4px; font-size: 16px; width: 140px; }
     .status { padding: 2px 12px 6px; }
-    .dlg-btns .btn { flex: 1; }
+    .dlg-btns .btn { flex: 1; padding: 12px 6px; white-space: nowrap; }
     ul.name-list li { flex-wrap: wrap; }
   }
 </style>
@@ -203,6 +251,7 @@
     <nav>
       <button data-view="input" class="active">入力</button>
       <button data-view="table">一覧表</button>
+      <button data-view="record">戦績管理</button>
       <button data-view="settings">設定</button>
     </nav>
   </div>
@@ -241,6 +290,25 @@
           <input type="text" id="in-deck" list="deck-suggestions" placeholder="例：〇〇デッキ" required>
           <datalist id="deck-suggestions"></datalist>
         </label>
+        <p class="sub-label">じゃんけん（任意・もう一度押すと解除）</p>
+        <div class="choice hand" id="in-hand">
+          <button type="button" data-v="rock"><span class="emo">✊</span>グー</button>
+          <button type="button" data-v="scissors"><span class="emo">✌️</span>チョキ</button>
+          <button type="button" data-v="paper"><span class="emo">✋</span>パー</button>
+        </div>
+        <label class="check"><input type="checkbox" id="in-record"> 戦績を入力する</label>
+        <div class="record-box" id="in-record-box" hidden>
+          <p class="sub-label">先攻／後攻</p>
+          <div class="choice" id="in-turn">
+            <button type="button" data-v="first">先攻</button>
+            <button type="button" data-v="second">後攻</button>
+          </div>
+          <p class="sub-label">勝敗</p>
+          <div class="choice outcome" id="in-outcome">
+            <button type="button" data-v="win">勝ち</button>
+            <button type="button" data-v="lose">負け</button>
+          </div>
+        </div>
         <div class="row">
           <button type="submit" class="btn">登録する</button>
           <button type="button" class="btn secondary" id="btn-today">日付を今日にする</button>
@@ -274,6 +342,18 @@
     </p>
   </section>
 
+  <!-- 戦績管理 -->
+  <section id="view-record" class="view">
+    <div class="table-tabs" id="rec-tabs">
+      <button data-reg="original" class="original active">オリジナル</button>
+      <button data-reg="advance" class="advance">アドバンス</button>
+      <button data-reg="all" class="all">全体</button>
+    </div>
+    <div class="stats-sticky" id="stats"></div>
+    <div id="games"></div>
+    <p class="hint">試合をタップすると編集・削除できます。</p>
+  </section>
+
   <!-- 設定 -->
   <section id="view-settings" class="view">
     <div class="card">
@@ -292,7 +372,8 @@
       <div class="row">
         <button class="btn secondary" id="btn-export">バックアップを保存（JSON）</button>
         <button class="btn secondary" id="btn-import">バックアップから復元</button>
-        <button class="btn secondary" id="btn-csv">一覧をCSVで保存</button>
+        <button class="btn secondary" id="btn-csv">一覧表をCSVで保存</button>
+        <button class="btn secondary" id="btn-csv-all">全記録（戦績含む）をCSVで保存</button>
         <input type="file" id="import-file" accept="application/json,.json" style="display:none">
       </div>
     </div>
@@ -304,6 +385,40 @@
   </section>
 </main>
 
+<div id="edit-dlg" class="dlg-wrap" role="dialog" aria-modal="true">
+  <form class="dlg wide" id="edit-form" autocomplete="off">
+    <h3 id="edit-title"></h3>
+    <p class="hint" id="edit-sub" style="margin:0 0 12px"></p>
+    <label class="field">
+      <span>使用デッキ</span>
+      <input type="text" id="edit-deck" list="deck-suggestions">
+    </label>
+    <p class="sub-label">じゃんけん</p>
+    <div class="choice hand" id="edit-hand">
+      <button type="button" data-v="rock"><span class="emo">✊</span>グー</button>
+      <button type="button" data-v="scissors"><span class="emo">✌️</span>チョキ</button>
+      <button type="button" data-v="paper"><span class="emo">✋</span>パー</button>
+    </div>
+    <label class="check"><input type="checkbox" id="edit-record"> 戦績を入力する</label>
+    <div class="record-box" id="edit-record-box" hidden>
+      <p class="sub-label">先攻／後攻</p>
+      <div class="choice" id="edit-turn">
+        <button type="button" data-v="first">先攻</button>
+        <button type="button" data-v="second">後攻</button>
+      </div>
+      <p class="sub-label">勝敗</p>
+      <div class="choice outcome" id="edit-outcome">
+        <button type="button" data-v="win">勝ち</button>
+        <button type="button" data-v="lose">負け</button>
+      </div>
+    </div>
+    <div class="dlg-btns">
+      <button type="button" class="btn danger left" id="edit-delete">削除</button>
+      <button type="button" class="btn secondary" id="edit-cancel">キャンセル</button>
+      <button type="submit" class="btn">保存</button>
+    </div>
+  </form>
+</div>
 <div id="dlg" class="dlg-wrap" role="dialog" aria-modal="true">
   <div class="dlg">
     <h3 id="dlg-title"></h3>
@@ -324,6 +439,9 @@
   const STORAGE_KEY = 'deckTracker.v1';
   const NEW_NAME = '__new__';
   const REGS = { original: 'オリジナル', advance: 'アドバンス' };
+  const HANDS = { rock: { emo: '✊', label: 'グー' }, scissors: { emo: '✌️', label: 'チョキ' }, paper: { emo: '✋', label: 'パー' } };
+  const TURNS = { first: '先攻', second: '後攻' };
+  const OUTCOMES = { win: '勝ち', lose: '負け' };
 
   // 画面に表示するデータ（保存先から読み込んだ内容）
   let state = { names: [], entries: [] };
@@ -360,10 +478,37 @@
 
   function cleanEntry(e) {
     if (!e || !REGS[e.reg] || !/^\d{4}-\d{2}-\d{2}$/.test(e.date) || !e.name || !e.deck) return null;
-    return {
+    const out = {
       reg: e.reg, date: e.date, name: String(e.name), deck: String(e.deck),
       createdAt: Number(e.createdAt) || Date.now(),
     };
+    // 追加項目（なくてもよい）
+    if (HANDS[e.hand]) out.hand = e.hand;
+    if (TURNS[e.turn] && OUTCOMES[e.outcome]) { out.turn = e.turn; out.outcome = e.outcome; }
+    return out;
+  }
+
+  const hasRecord = (e) => !!(TURNS[e.turn] && OUTCOMES[e.outcome]);
+  const handEmo = (e) => (HANDS[e.hand] ? HANDS[e.hand].emo : '');
+
+  // 選択ボタン（1つだけ選べる・もう一度押すと解除）
+  function bindChoice(el, onChange) {
+    el.addEventListener('click', (ev) => {
+      const b = ev.target.closest('button[data-v]');
+      if (!b) return;
+      const on = !b.classList.contains('on');
+      el.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
+      if (on) b.classList.add('on');
+      el.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x.classList.contains('on')));
+      if (onChange) onChange();
+    });
+  }
+  const getChoice = (el) => (el.querySelector('button.on') || { dataset: {} }).dataset.v || '';
+  function setChoice(el, v) {
+    el.querySelectorAll('button').forEach((x) => {
+      x.classList.toggle('on', x.dataset.v === v);
+      x.setAttribute('aria-pressed', x.dataset.v === v);
+    });
   }
 
   // ---------- ダイアログ（alert / confirm / prompt の代わり） ----------
@@ -588,8 +733,14 @@
     renderDeckSuggestions();
     if (currentView === 'input') renderRecent();
     if (currentView === 'table') renderTable();
+    if (currentView === 'record') renderRecord();
     if (currentView === 'settings') renderNames();
   }
+
+  // 戦績の集計表をヘッダーの下に固定するため、ヘッダーの高さを CSS に渡す
+  const setHeaderH = () => document.documentElement.style.setProperty('--header-h', `${document.querySelector('header').offsetHeight}px`);
+  window.addEventListener('resize', setHeaderH);
+  new ResizeObserver(setHeaderH).observe(document.querySelector('header'));
 
   // ---------- 入力画面 ----------
   $('#in-date').value = todayStr();
@@ -601,6 +752,11 @@
     renderDeckSuggestions();
   });
   $('#in-new-name').addEventListener('input', renderDeckSuggestions);
+
+  bindChoice($('#in-hand'));
+  bindChoice($('#in-turn'));
+  bindChoice($('#in-outcome'));
+  $('#in-record').addEventListener('change', () => { $('#in-record-box').hidden = !$('#in-record').checked; });
 
   function currentReg() {
     return document.querySelector('input[name=reg]:checked').value;
@@ -661,10 +817,17 @@
     if (!name) return showMessage($('#in-name').value === NEW_NAME ? '新しい人の名前を入力してください。' : '名前を選択してください。', 'warn');
     if (!deck) return showMessage('使用デッキを入力してください。', 'warn');
 
+    const hand = getChoice($('#in-hand'));
+    const withRecord = $('#in-record').checked;
+    const turn = getChoice($('#in-turn'));
+    const outcome = getChoice($('#in-outcome'));
+    if (withRecord && !turn) return showMessage('先攻／後攻を選んでください。', 'warn');
+    if (withRecord && !outcome) return showMessage('勝敗を選んでください。', 'warn');
+
     const sameCell = state.entries.filter((e) => e.reg === reg && e.date === date && e.name === name);
-    if (sameCell.some((e) => e.deck === deck)) {
-      return showMessage(`${formatDate(date)} の ${name} さんの「${deck}」は既に登録されています。`, 'warn');
-    }
+    const entry = { reg, date, name, deck, createdAt: Date.now() };
+    if (hand) entry.hand = hand;
+    if (withRecord) { entry.turn = turn; entry.outcome = outcome; }
 
     submitting = true;
     const btn = $('#entry-form button[type=submit]');
@@ -673,13 +836,17 @@
       // 未登録の名前なら名前リストに追加
       const isNewName = !state.names.includes(name);
       if (isNewName) await store.addName(name);
-      await store.addEntry({ reg, date, name, deck, createdAt: Date.now() });
+      await store.addEntry(entry);
 
-      const msg = `${formatDate(date)} の ${name} さんに「${deck}」を${sameCell.length ? '追記' : '登録'}しました（${REGS[reg]}）。`;
+      const extra = [hand && `${HANDS[hand].emo}${HANDS[hand].label}`, withRecord && `${TURNS[turn]}・${OUTCOMES[outcome]}`].filter(Boolean).join(' / ');
+      const msg = `${formatDate(date)} の ${name} さんに「${deck}」を${sameCell.length ? '追記' : '登録'}しました（${REGS[reg]}）。` + (extra ? `\n${extra}` : '');
       showMessage(isNewName ? msg + `\n「${name}」さんを名前リストに追加しました。` : msg, 'ok');
 
       $('#in-deck').value = '';
       $('#in-new-name').value = '';
+      setChoice($('#in-hand'), '');
+      setChoice($('#in-turn'), '');
+      setChoice($('#in-outcome'), '');
       $('#in-name').value = '';
       toggleNewName();
       renderDeckSuggestions();
@@ -699,17 +866,18 @@
           <span class="badge ${e.reg}">${REGS[e.reg]}</span>
           <span class="d">${esc(formatDate(e.date))}</span>
           <strong>${esc(e.name)}</strong>
-          <span>${esc(e.deck)}</span>
+          <span>${handEmo(e)}${esc(e.deck)}</span>
+          ${hasRecord(e) ? `<span class="turn">${TURNS[e.turn]}</span><span class="res ${e.outcome}">${OUTCOMES[e.outcome]}</span>` : ''}
         </li>`).join('')
       : `<li class="hint">${ready ? 'まだ登録がありません。' : '読み込み中…'}</li>`;
   }
 
   // ---------- 一覧表 ----------
   let tableReg = 'original';
-  document.querySelectorAll('.table-tabs button').forEach((b) => {
+  document.querySelectorAll('#view-table .table-tabs button').forEach((b) => {
     b.addEventListener('click', () => {
       tableReg = b.dataset.reg;
-      document.querySelectorAll('.table-tabs button').forEach((x) => x.classList.toggle('active', x === b));
+      document.querySelectorAll('#view-table .table-tabs button').forEach((x) => x.classList.toggle('active', x === b));
       renderTable();
     });
   });
@@ -761,7 +929,7 @@
         const list = cell.get(`${d}\u0000${n}`) || [];
         html += '<td>' + list.map((e) => `
           <span class="chip">
-            <span class="deck-name" data-edit="${esc(e.id)}" title="タップで編集">${esc(e.deck)}</span>
+            <span class="deck-name" data-edit="${esc(e.id)}" title="タップで編集">${handEmo(e)}${esc(e.deck)}</span>
             <button data-del="${esc(e.id)}" title="削除" aria-label="削除">×</button>
           </span>`).join('') + '</td>';
       }
@@ -786,12 +954,140 @@
           toast('削除しました');
         }
       } else {
-        const v = await promptDlg(`${formatDate(e.date)} ${e.name} さんの使用デッキを編集`, e.deck);
-        if (v === null) return;
-        const deck = v.trim();
-        if (!deck) return notify('デッキ名が空です。削除する場合は × を押してください。');
-        if (deck !== e.deck) { await store.updateEntry(e.id, { deck }); toast('変更しました'); }
+        openEdit(e);
       }
+    } catch (err) { writeError(err); }
+  });
+
+  // ---------- 戦績管理 ----------
+  let recReg = 'original';
+  document.querySelectorAll('#rec-tabs button').forEach((b) => {
+    b.addEventListener('click', () => {
+      recReg = b.dataset.reg;
+      document.querySelectorAll('#rec-tabs button').forEach((x) => x.classList.toggle('active', x === b));
+      renderRecord();
+    });
+  });
+
+  function renderRecord() {
+    const games = state.entries.filter((e) => hasRecord(e) && (recReg === 'all' || e.reg === recReg));
+
+    // 集計表：先攻／後攻ごとの勝敗数・勝率と合計
+    const count = (list) => {
+      const w = list.filter((e) => e.outcome === 'win').length;
+      const l = list.length - w;
+      return { n: list.length, w, l, rate: list.length ? `${(w / list.length * 100).toFixed(1)}%` : '—' };
+    };
+    const rows = [
+      ['先攻', count(games.filter((e) => e.turn === 'first'))],
+      ['後攻', count(games.filter((e) => e.turn === 'second'))],
+      ['合計', count(games)],
+    ];
+    $('#stats').innerHTML = `<table class="stats">
+      <thead><tr><th>${recReg === 'all' ? '全体' : REGS[recReg]}</th><th>試合</th><th>勝ち</th><th>負け</th><th>勝率</th></tr></thead>
+      <tbody>${rows.map(([label, c], i) => `
+        <tr class="${i === 2 ? 'total' : ''}"><th>${label}</th><td>${c.n}</td><td>${c.w}</td><td>${c.l}</td><td>${c.rate}</td></tr>`).join('')}
+      </tbody></table>`;
+
+    if (!games.length) {
+      $('#games').innerHTML = `<div class="day"><div class="empty">${ready
+        ? '戦績はまだありません。<br>入力画面で「戦績を入力する」にチェックを入れて登録してください。'
+        : '読み込み中…'}</div></div>`;
+      return;
+    }
+
+    // 日付ごとにまとめる：日付は新しい順、同じ日の中は入力した順
+    const byDate = new Map();
+    for (const e of [...games].sort((a, b) => a.createdAt - b.createdAt)) {
+      if (!byDate.has(e.date)) byDate.set(e.date, []);
+      byDate.get(e.date).push(e);
+    }
+    const dates = [...byDate.keys()].sort().reverse();
+    $('#games').innerHTML = dates.map((d) => {
+      const list = byDate.get(d);
+      const c = count(list);
+      return `<section class="day">
+        <div class="day-head"><span>${esc(formatDate(d))}</span><span class="sum">${c.n}戦 ${c.w}勝${c.l}敗</span></div>
+        <ul class="games">${list.map((e, i) => `
+          <li data-edit="${esc(e.id)}">
+            <span class="g-no">${i + 1}</span>
+            <span class="g-main">
+              <span class="nm">${esc(e.name)}</span>${recReg === 'all' ? `<span class="badge ${e.reg}">${REGS[e.reg]}</span>` : ''}
+              <span class="dk">${esc(e.deck)}</span>
+            </span>
+            <span class="g-side">
+              ${handEmo(e) ? `<span class="hand-emo" title="${HANDS[e.hand].label}">${handEmo(e)}</span>` : ''}
+              <span class="turn">${TURNS[e.turn]}</span>
+              <span class="res ${e.outcome}">${e.outcome === 'win' ? '勝' : '負'}</span>
+            </span>
+          </li>`).join('')}
+        </ul>
+      </section>`;
+    }).join('');
+  }
+
+  $('#games').addEventListener('click', (ev) => {
+    const li = ev.target.closest('[data-edit]');
+    if (!li || !requireStore()) return;
+    const e = state.entries.find((x) => x.id === li.dataset.edit);
+    if (e) openEdit(e);
+  });
+
+  // ---------- 編集ダイアログ ----------
+  let editing = null;
+  bindChoice($('#edit-hand'));
+  bindChoice($('#edit-turn'));
+  bindChoice($('#edit-outcome'));
+  $('#edit-record').addEventListener('change', () => { $('#edit-record-box').hidden = !$('#edit-record').checked; });
+
+  function openEdit(e) {
+    editing = e;
+    $('#edit-title').textContent = `${e.name} さん`;
+    $('#edit-sub').textContent = `${formatDate(e.date)}・${REGS[e.reg]}`;
+    $('#edit-deck').value = e.deck;
+    setChoice($('#edit-hand'), e.hand || '');
+    $('#edit-record').checked = hasRecord(e);
+    $('#edit-record-box').hidden = !hasRecord(e);
+    setChoice($('#edit-turn'), e.turn || '');
+    setChoice($('#edit-outcome'), e.outcome || '');
+    $('#edit-dlg').classList.add('show');
+  }
+  const closeEdit = () => { $('#edit-dlg').classList.remove('show'); editing = null; };
+  $('#edit-cancel').addEventListener('click', closeEdit);
+  $('#edit-dlg').addEventListener('click', (ev) => { if (ev.target.id === 'edit-dlg') closeEdit(); });
+
+  $('#edit-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const e = editing;
+    if (!e) return;
+    const deck = $('#edit-deck').value.trim();
+    const hand = getChoice($('#edit-hand'));
+    const withRecord = $('#edit-record').checked;
+    const turn = getChoice($('#edit-turn'));
+    const outcome = getChoice($('#edit-outcome'));
+    if (!deck) return notify('デッキ名を入力してください。');
+    if (withRecord && (!turn || !outcome)) return notify('戦績を入力する場合は、先攻／後攻と勝敗を選んでください。');
+    const patch = {
+      deck,
+      hand: hand || null,
+      turn: withRecord ? turn : null,
+      outcome: withRecord ? outcome : null,
+    };
+    closeEdit();
+    try {
+      await store.updateEntry(e.id, patch);
+      toast('変更しました');
+    } catch (err) { writeError(err); }
+  });
+
+  $('#edit-delete').addEventListener('click', async () => {
+    const e = editing;
+    if (!e) return;
+    closeEdit();
+    if (!await confirmDlg(`${formatDate(e.date)} ${e.name} さんの「${e.deck}」を削除しますか？`, { ok: '削除', danger: true })) return;
+    try {
+      await store.deleteEntry(e.id);
+      toast('削除しました');
     } catch (err) { writeError(err); }
   });
 
@@ -877,7 +1173,7 @@
     const data = {
       version: 1,
       names: state.names,
-      entries: state.entries.map(({ reg, date, name, deck, createdAt }) => ({ reg, date, name, deck, createdAt })),
+      entries: state.entries.map(cleanEntry).filter(Boolean),
     };
     download(`deck-tracker-backup-${todayStr()}.json`, JSON.stringify(data, null, 2), 'application/json');
   });
@@ -925,6 +1221,19 @@
     }
     if (!lines.length) return notify('記録がありません。');
     download(`deck-tracker-${todayStr()}.csv`, '﻿' + lines.join('\r\n'), 'text/csv');
+  });
+
+  // 全記録：1試合（1登録）1行
+  $('#btn-csv-all').addEventListener('click', () => {
+    if (!state.entries.length) return notify('記録がありません。');
+    const q = (s) => `"${String(s).replace(/"/g, '""')}"`;
+    const rows = [...state.entries].sort((a, b) => (a.date === b.date ? a.createdAt - b.createdAt : a.date < b.date ? -1 : 1));
+    const lines = [['日付', 'レギュレーション', '名前', '使用デッキ', 'じゃんけん', '先攻/後攻', '勝敗'].map(q).join(',')];
+    for (const e of rows) {
+      lines.push([e.date, REGS[e.reg], e.name, e.deck, HANDS[e.hand] ? HANDS[e.hand].label : '',
+        hasRecord(e) ? TURNS[e.turn] : '', hasRecord(e) ? OUTCOMES[e.outcome] : ''].map(q).join(','));
+    }
+    download(`deck-tracker-records-${todayStr()}.csv`, '\uFEFF' + lines.join('\r\n'), 'text/csv');
   });
 
   $('#btn-clear').addEventListener('click', async () => {
