@@ -941,7 +941,7 @@
           <span class="badge ${e.reg}">${REGS[e.reg]}</span>
           <span class="d">${esc(formatDate(e.date))}</span>
           <strong>${esc(e.name)}</strong>
-          <span>${handEmo(e)}${esc(e.deck)}</span>
+          <span>${esc(e.deck)}${handEmo(e) ? ` ${handEmo(e)}` : ''}</span>
           ${hasRecord(e) ? `<span class="turn">${TURNS[e.turn]}</span><span class="res ${e.outcome}">${OUTCOMES[e.outcome]}</span>` : ''}
         </li>`).join('')
       : `<li class="hint">${ready ? 'まだ登録がありません。' : '読み込み中…'}</li>`;
