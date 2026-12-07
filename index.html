@@ -145,6 +145,16 @@
     padding: 2px 8px; font-size: .85rem;
   }
   ul.name-list li button.del { color: var(--danger); }
+  ul.name-list li .handle {
+    touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none;
+    color: #9aa1ad; font-size: 1.2rem; line-height: 1; padding: 6px 8px; margin: -6px 0 -6px -6px;
+  }
+  ul.name-list li.dragging {
+    position: relative; z-index: 5; box-shadow: 0 6px 18px rgba(0,0,0,.18);
+    border-color: var(--primary); background: #f7f9ff;
+  }
+  ul.name-list li.dragging .handle { cursor: grabbing; }
+  ul.name-list.sorting { user-select: none; -webkit-user-select: none; }
 
   /* 最近の登録 */
   ul.recent { list-style: none; padding: 0; margin: 0; }
@@ -417,7 +427,7 @@
         <input type="text" id="new-name" placeholder="追加する名前" style="max-width:260px">
         <button type="submit" class="btn">追加</button>
       </form>
-      <p class="hint">↑↓ で一覧表の行（名前）の並び順を変更できます。名前を削除しても、その人の過去の記録は残ります。</p>
+      <p class="hint">左の ☰ をドラッグすると、一覧表の行（名前）の並び順を変更できます（↑↓ で1つずつ動かすこともできます）。名前を削除しても、その人の過去の記録は残ります。</p>
     </div>
 
     <div class="card">
@@ -1352,9 +1362,11 @@
 
   // ---------- 設定：名前管理 ----------
   function renderNames() {
+    if ($('#name-list').classList.contains('sorting')) return; // ドラッグ中は描き直さない
     $('#name-list').innerHTML = state.names.length
       ? state.names.map((n, i) => `
-        <li>
+        <li data-i="${i}">
+          <span class="handle" title="ドラッグで並べ替え" aria-label="ドラッグで並べ替え">☰</span>
           <span class="nm">${esc(n)}</span>
           <button data-up="${i}" ${i === 0 ? 'disabled' : ''} title="上へ">↑</button>
           <button data-down="${i}" ${i === state.names.length - 1 ? 'disabled' : ''} title="下へ">↓</button>
@@ -1375,6 +1387,73 @@
       $('#new-name').value = '';
     } catch (err) { writeError(err); }
   });
+
+  // ☰ をドラッグして並べ替え（タッチ・マウス共通）
+  (() => {
+    const list = $('#name-list');
+    let drag = null;
+    function place(y) {
+      const { li } = drag;
+      let moved = true;
+      while (moved) {
+        moved = false;
+        const prev = li.previousElementSibling, next = li.nextElementSibling;
+        const top = li.offsetTop + (y - drag.startY);
+        if (prev && top < prev.offsetTop + prev.offsetHeight / 2) {
+          const before = li.offsetTop; list.insertBefore(prev, li.nextSibling); // ドラッグ中の行自体は動かさない（ポインタ捕捉を保つ）
+          drag.startY += li.offsetTop - before; moved = true;
+        } else if (next && top + li.offsetHeight > next.offsetTop + next.offsetHeight / 2) {
+          const before = li.offsetTop; list.insertBefore(next, li);
+          drag.startY += li.offsetTop - before; moved = true;
+        }
+      }
+      li.style.transform = `translateY(${y - drag.startY}px)`;
+    }
+    function autoScroll() {
+      if (!drag) return;
+      const edge = 60, y = drag.clientY;
+      const head = document.querySelector('header');
+      const topEdge = (head ? Math.max(0, head.getBoundingClientRect().bottom) : 0) + edge; // 固定ヘッダーの下を基準に
+      const r = list.getBoundingClientRect();
+      let dy = y < topEdge ? -Math.ceil((topEdge - y) / 5) : y > innerHeight - edge ? Math.ceil((y - innerHeight + edge) / 5) : 0;
+      if ((dy > 0 && r.bottom <= innerHeight - 10) || (dy < 0 && r.top >= topEdge - edge)) dy = 0; // リストの外まではスクロールしない
+      if (dy) {
+        const before = scrollY; scrollBy(0, dy);
+        if (scrollY !== before) place(drag.clientY + scrollY);
+      }
+      drag.raf = requestAnimationFrame(autoScroll);
+    }
+    list.addEventListener('pointerdown', (ev) => {
+      const h = ev.target.closest('.handle');
+      if (!h || drag || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+      const li = h.closest('li');
+      ev.preventDefault();
+      h.setPointerCapture(ev.pointerId);
+      drag = { li, h, id: ev.pointerId, startY: ev.clientY + scrollY, clientY: ev.clientY, order: [...state.names] };
+      li.classList.add('dragging'); list.classList.add('sorting');
+      drag.raf = requestAnimationFrame(autoScroll);
+    });
+    addEventListener('pointermove', (ev) => {
+      if (!drag || ev.pointerId !== drag.id) return;
+      ev.preventDefault();
+      drag.clientY = ev.clientY;
+      place(ev.clientY + scrollY);
+    });
+    async function end(ev) {
+      if (!drag || ev.pointerId !== drag.id) return;
+      const { li, order, raf } = drag;
+      cancelAnimationFrame(raf);
+      drag = null;
+      li.classList.remove('dragging'); list.classList.remove('sorting');
+      li.style.transform = '';
+      const next = [...list.querySelectorAll('li[data-i]')].map((x) => order[+x.dataset.i]);
+      if (ev.type === 'pointercancel' || next.join('\n') === order.join('\n') || !requireStore()) return renderNames();
+      try { await store.setNames(next); } catch (err) { writeError(err); }
+      renderNames();
+    }
+    addEventListener('pointerup', end);
+    addEventListener('pointercancel', end);
+  })();
 
   $('#name-list').addEventListener('click', async (ev) => {
     const b = ev.target.closest('button');
