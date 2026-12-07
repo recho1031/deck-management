@@ -200,6 +200,11 @@
   .my-deck b { font-weight: 700; overflow-wrap: anywhere; text-align: left; }
   .my-deck.empty-deck { border-style: dashed; color: var(--muted); }
   .my-deck:hover { border-color: var(--primary); }
+  .ev-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px; border-top: 1px solid var(--border); background: #f8f9fb; }
+  .ev-head .ev-name { font-weight: 700; font-size: .9rem; margin-right: auto; }
+  .ev-head .ev-name.none { font-weight: 400; color: var(--muted); }
+  .ev-head .sum { color: var(--muted); font-size: .85rem; }
+  .ev-tag { display: inline-block; font-size: .72rem; padding: 0 6px; margin-left: 4px; border-radius: 4px; background: rgba(0,0,0,.06); color: var(--muted); font-weight: 400; vertical-align: 1px; }
   ul.games { list-style: none; margin: 0; padding: 0; }
   ul.games li { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 9px 12px; border-top: 1px solid var(--border); cursor: pointer; }
   ul.games li:first-child { border-top: none; }
@@ -307,6 +312,11 @@
           <input type="date" id="in-date" required>
         </label>
         <label class="field">
+          <span>大会（任意・同じ日に複数の大会があるときに入力）</span>
+          <input type="text" id="in-event" list="event-suggestions" placeholder="例：店舗大会、〇〇CS">
+          <datalist id="event-suggestions"></datalist>
+        </label>
+        <label class="field">
           <span>名前</span>
           <select id="in-name"></select>
         </label>
@@ -391,7 +401,7 @@
     </details>
     <div id="games"></div>
     <datalist id="my-deck-suggestions"></datalist>
-    <p class="hint">試合をタップすると編集・削除できます。日付の下のボタンで、その日に自分が使ったデッキを記録できます。デッキ別勝率の「先攻」「後攻」は、それぞれ先攻・後攻のときの勝率です。</p>
+    <p class="hint">試合をタップすると編集・削除できます。日付（大会）ごとのボタンで、自分が使ったデッキを記録できます。デッキ別勝率の「先攻」「後攻」は、それぞれ先攻・後攻のときの勝率です。</p>
   </section>
 
   <!-- 設定 -->
@@ -429,6 +439,10 @@
   <form class="dlg wide" id="edit-form" autocomplete="off">
     <h3 id="edit-title"></h3>
     <p class="hint" id="edit-sub" style="margin:0 0 12px"></p>
+    <label class="field">
+      <span>大会</span>
+      <input type="text" id="edit-event" list="event-suggestions" placeholder="空欄なら大会名なし">
+    </label>
     <label class="field">
       <span>使用デッキ</span>
       <input type="text" id="edit-deck" list="deck-suggestions">
@@ -524,17 +538,25 @@
     };
     // 追加項目（なくてもよい）
     if (HANDS[e.hand]) out.hand = e.hand;
+    if (typeof e.event === 'string' && e.event.trim()) out.event = e.event.trim().slice(0, 60);
     if (TURNS[e.turn] && OUTCOMES[e.outcome]) { out.turn = e.turn; out.outcome = e.outcome; }
     return out;
   }
 
-  // 自分のデッキ：日付×レギュレーションごとに1つ（キー：original_2026-12-03）
-  const myKey = (reg, date) => `${reg}_${date}`;
+  // 自分のデッキ：日付×大会×レギュレーションごとに1つ
+  // キー：original_2026-12-03（大会名なし）／original_2026-12-03_<大会名の短い識別子>
+  function eventId(name) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < name.length; i++) { h ^= name.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return h.toString(36) + name.length.toString(36);
+  }
+  const myKey = (reg, date, event) => `${reg}_${date}${event ? `_${eventId(event)}` : ''}`;
+  const myDeckOf = (e) => state.myDecks[myKey(e.reg, e.date, e.event)] || '';
   function cleanMyDecks(m) {
     const out = {};
     if (m && typeof m === 'object') {
       for (const [k, v] of Object.entries(m)) {
-        if (/^(original|advance)_\d{4}-\d{2}-\d{2}$/.test(k) && typeof v === 'string' && v.trim()) out[k] = v.trim();
+        if (/^(original|advance)_\d{4}-\d{2}-\d{2}(_[0-9a-z]{1,16})?$/.test(k) && typeof v === 'string' && v.trim()) out[k] = v.trim();
       }
     }
     return out;
@@ -643,9 +665,10 @@
       async deleteEntry(id) { data.entries = data.entries.filter((x) => x.id !== id); commit(); },
       async setNames(list) { data.names = [...list]; commit(); },
       async addName(n) { if (!data.names.includes(n)) data.names.push(n); commit(); },
-      async setMyDeck(reg, date, deck) {
+      async setMyDeck(reg, date, event, deck) {
         data.myDecks = cleanMyDecks(data.myDecks);
-        if (deck) data.myDecks[myKey(reg, date)] = deck; else delete data.myDecks[myKey(reg, date)];
+        const k = myKey(reg, date, event);
+        if (deck) data.myDecks[k] = deck; else delete data.myDecks[k];
         commit();
       },
       async replaceAll(names, entries, myDecks = {}) {
@@ -721,9 +744,9 @@
           if (!list.includes(n)) { list.push(n); await namesDoc.set({ list }); }
         }));
       },
-      async setMyDeck(reg, date, deck) {
-        const ref = myDecksCol.doc(myKey(reg, date));
-        if (deck) await ref.set({ reg, date, deck }); else await ref.delete();
+      async setMyDeck(reg, date, event, deck) {
+        const ref = myDecksCol.doc(myKey(reg, date, event));
+        if (deck) await ref.set({ reg, date, event: event || '', deck }); else await ref.delete();
       },
       async replaceAll(names, entries, myDecks = {}) {
         const old = state.entries.map((e) => e.id);
@@ -805,6 +828,7 @@
 
   function renderAll() {
     renderNameSelect();
+    renderEventSuggestions();
     renderDeckSuggestions();
     if (currentView === 'input') renderRecent();
     if (currentView === 'table') renderTable();
@@ -819,6 +843,20 @@
 
   // ---------- 入力画面 ----------
   $('#in-date').value = todayStr();
+
+  // 大会名の候補：選んだ日付で使った大会を先に、その後は最近使った順
+  function renderEventSuggestions() {
+    const date = $('#in-date').value;
+    const last = new Map();
+    for (const e of state.entries) {
+      if (!e.event) continue;
+      const score = (e.date === date ? 1e15 : 0) + (e.createdAt || 0);
+      if (!last.has(e.event) || last.get(e.event) < score) last.set(e.event, score);
+    }
+    const evs = [...last.entries()].sort((a, b) => b[1] - a[1]).map(([ev]) => ev);
+    $('#event-suggestions').innerHTML = evs.map((x) => `<option value="${esc(x)}">`).join('');
+  }
+  $('#in-date').addEventListener('change', renderEventSuggestions);
   $('#btn-today').addEventListener('click', () => { $('#in-date').value = todayStr(); });
 
   document.querySelectorAll('input[name=reg]').forEach((r) => r.addEventListener('change', renderDeckSuggestions));
@@ -900,7 +938,9 @@
     if (withRecord && !outcome) return showMessage('勝敗を選んでください。', 'warn');
 
     const sameCell = state.entries.filter((e) => e.reg === reg && e.date === date && e.name === name);
+    const event = $('#in-event').value.trim().slice(0, 60);
     const entry = { reg, date, name, deck, createdAt: Date.now() };
+    if (event) entry.event = event;
     if (hand) entry.hand = hand;
     if (withRecord) { entry.turn = turn; entry.outcome = outcome; }
 
@@ -914,7 +954,7 @@
       await store.addEntry(entry);
 
       const extra = [hand && `${HANDS[hand].emo}${HANDS[hand].label}`, withRecord && `${TURNS[turn]}・${OUTCOMES[outcome]}`].filter(Boolean).join(' / ');
-      const msg = `${formatDate(date)} の ${name} さんに「${deck}」を${sameCell.length ? '追記' : '登録'}しました（${REGS[reg]}）。` + (extra ? `\n${extra}` : '');
+      const msg = `${formatDate(date)}${event ? `（${event}）` : ''} の ${name} さんに「${deck}」を${sameCell.length ? '追記' : '登録'}しました（${REGS[reg]}）。` + (extra ? `\n${extra}` : '');
       showMessage(isNewName ? msg + `\n「${name}」さんを名前リストに追加しました。` : msg, 'ok');
 
       $('#in-deck').value = '';
@@ -941,7 +981,7 @@
           <span class="badge ${e.reg}">${REGS[e.reg]}</span>
           <span class="d">${esc(formatDate(e.date))}</span>
           <strong>${esc(e.name)}</strong>
-          <span>${esc(e.deck)}${handEmo(e) ? ` ${handEmo(e)}` : ''}</span>
+          <span>${esc(e.deck)}${handEmo(e) ? ` ${handEmo(e)}` : ''}${e.event ? `<span class="ev-tag">${esc(e.event)}</span>` : ''}</span>
           ${hasRecord(e) ? `<span class="turn">${TURNS[e.turn]}</span><span class="res ${e.outcome}">${OUTCOMES[e.outcome]}</span>` : ''}
         </li>`).join('')
       : `<li class="hint">${ready ? 'まだ登録がありません。' : '読み込み中…'}</li>`;
@@ -987,6 +1027,13 @@
     if (desc) dates.reverse();
 
     // 日付×名前 → デッキ一覧
+    const eventsByDate = new Map();
+    for (const e of entries) {
+      if (!eventsByDate.has(e.date)) eventsByDate.set(e.date, new Set());
+      eventsByDate.get(e.date).add(e.event || '');
+    }
+    const multiEvent = (d) => eventsByDate.get(d).size > 1;
+
     const cell = new Map();
     for (const e of [...entries].sort((a, b) => a.createdAt - b.createdAt)) {
       const key = `${e.date}\u0000${e.name}`;
@@ -1004,7 +1051,7 @@
         const list = cell.get(`${d}\u0000${n}`) || [];
         html += '<td>' + list.map((e) => `
           <span class="chip">
-            <span class="deck-name" data-edit="${esc(e.id)}" title="タップで編集">${esc(e.deck)}${handEmo(e) ? ` ${handEmo(e)}` : ''}</span>
+            <span class="deck-name" data-edit="${esc(e.id)}" title="タップで編集">${esc(e.deck)}${handEmo(e) ? ` ${handEmo(e)}` : ''}${multiEvent(e.date) ? `<span class="ev-tag">${esc(e.event || '大会名なし')}</span>` : ''}</span>
             <button data-del="${esc(e.id)}" title="削除" aria-label="削除">×</button>
           </span>`).join('') + '</td>';
       }
@@ -1083,17 +1130,32 @@
     $('#games').innerHTML = dates.map((d) => {
       const list = byDate.get(d);
       const c = count(list);
+      // 同じ日の中を大会ごとに分ける（大会は最初に入力した順）
+      const byEvent = new Map();
+      for (const e of list) {
+        const ev = e.event || '';
+        if (!byEvent.has(ev)) byEvent.set(ev, []);
+        byEvent.get(ev).push(e);
+      }
+      const multi = byEvent.size > 1;
       return `<section class="day">
         <div class="day-head">
           <span class="dt">${esc(formatDate(d))}</span><span class="sum">${c.n}戦 ${c.w}勝${c.l}敗</span>
-          <div class="my-decks">${[...new Set(list.map((e) => e.reg))].sort().reverse().map((reg) => {
-            const mine = state.myDecks[myKey(reg, d)];
-            const badge = recReg === 'all' ? `<span class="badge ${reg}">${REGS[reg]}</span>` : '';
-            return `<button type="button" class="my-deck${mine ? '' : ' empty-deck'}" data-my="${reg}|${esc(d)}">${badge}${mine
-              ? `自分：<b>${esc(mine)}</b> ✏️` : '＋ 自分のデッキを入力'}</button>`;
-          }).join('')}</div>
         </div>
-        <ul class="games">${list.map((e, i) => `
+        ${[...byEvent.entries()].map(([ev, glist]) => {
+          const gc = count(glist);
+          const myBtns = [...new Set(glist.map((e) => e.reg))].sort().reverse().map((reg) => {
+            const mine = state.myDecks[myKey(reg, d, ev)];
+            const badge = recReg === 'all' ? `<span class="badge ${reg}">${REGS[reg]}</span>` : '';
+            return `<button type="button" class="my-deck${mine ? '' : ' empty-deck'}" data-my-reg="${reg}" data-my-date="${esc(d)}" data-my-ev="${esc(ev)}">${badge}${mine
+              ? `自分：<b>${esc(mine)}</b> ✏️` : '＋ 自分のデッキを入力'}</button>`;
+          }).join('');
+          return `<div class="ev-head">
+            ${ev || multi ? `<span class="ev-name${ev ? '' : ' none'}">${esc(ev || '大会名なし')}</span>` : ''}
+            ${multi ? `<span class="sum">${gc.n}戦 ${gc.w}勝${gc.l}敗</span>` : ''}
+            <div class="my-decks">${myBtns}</div>
+          </div>
+          <ul class="games">${glist.map((e, i) => `
           <li data-edit="${esc(e.id)}">
             <span class="g-no">${i + 1}</span>
             <span class="g-main">
@@ -1106,7 +1168,8 @@
               <span class="res ${e.outcome}">${e.outcome === 'win' ? '勝' : '負'}</span>
             </span>
           </li>`).join('')}
-        </ul>
+          </ul>`;
+        }).join('')}
       </section>`;
     }).join('');
   }
@@ -1126,7 +1189,7 @@
     const groups = new Map();
     const NONE = '\u0000';
     for (const e of games) {
-      const key = deckMode === 'mine' ? (state.myDecks[myKey(e.reg, e.date)] || NONE) : e.deck;
+      const key = deckMode === 'mine' ? (myDeckOf(e) || NONE) : e.deck;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(e);
     }
@@ -1141,28 +1204,28 @@
           <td>${c.w}-${c.l}</td><td><b>${c.rate}</b></td><td>${turnRate('first')}</td><td>${turnRate('second')}</td>
         </tr>`).join('')}
       </tbody></table></div>
-      ${deckMode === 'mine' && groups.has(NONE) ? '<p class="hint" style="margin:8px 0 0">「（未入力）」は自分のデッキを入力していない日の試合です。下の日付ごとの「＋ 自分のデッキを入力」から入力できます。</p>' : ''}`;
+      ${deckMode === 'mine' && groups.has(NONE) ? '<p class="hint" style="margin:8px 0 0">「（未入力）」は自分のデッキを入力していない日・大会の試合です。下の各日付・大会の「＋ 自分のデッキを入力」から入力できます。</p>' : ''}`;
   }
 
   $('#games').addEventListener('click', async (ev) => {
-    const my = ev.target.closest('[data-my]');
+    const my = ev.target.closest('[data-my-reg]');
     if (my) {
       if (!requireStore()) return;
-      const [reg, date] = my.dataset.my.split('|');
-      const cur = state.myDecks[myKey(reg, date)] || '';
+      const reg = my.dataset.myReg, date = my.dataset.myDate, event = my.dataset.myEv || '';
+      const cur = state.myDecks[myKey(reg, date, event)] || '';
       // 候補：これまでの自分のデッキ ＋ 登録済みのデッキ名
       const cands = [...new Set([...Object.values(state.myDecks), ...state.entries.filter((e) => e.reg === reg).map((e) => e.deck)])];
       $('#my-deck-suggestions').innerHTML = cands.map((x) => `<option value="${esc(x)}">`).join('');
       const v = await dialog({
         title: '自分のデッキ',
-        message: `${formatDate(date)}・${REGS[reg]}\n空にして保存すると消去します。`,
+        message: `${formatDate(date)}${event ? `・${event}` : ''}・${REGS[reg]}\n空にして保存すると消去します。`,
         input: cur, ok: '保存', list: 'my-deck-suggestions',
       });
       if (v === null) return;
       const deck = v.trim();
       if (deck === cur) return;
       try {
-        await store.setMyDeck(reg, date, deck);
+        await store.setMyDeck(reg, date, event, deck);
         toast(deck ? '自分のデッキを保存しました' : '消去しました');
       } catch (err) { writeError(err); }
       return;
@@ -1184,6 +1247,7 @@
     editing = e;
     $('#edit-title').textContent = `${e.name} さん`;
     $('#edit-sub').textContent = `${formatDate(e.date)}・${REGS[e.reg]}`;
+    $('#edit-event').value = e.event || '';
     $('#edit-deck').value = e.deck;
     setChoice($('#edit-hand'), e.hand || '');
     $('#edit-record').checked = hasRecord(e);
@@ -1207,8 +1271,10 @@
     const outcome = getChoice($('#edit-outcome'));
     if (!deck) return notify('デッキ名を入力してください。');
     if (withRecord && (!turn || !outcome)) return notify('戦績を入力する場合は、先攻／後攻と勝敗を選んでください。');
+    const event = $('#edit-event').value.trim().slice(0, 60);
     const patch = {
       deck,
+      event: event || null,
       hand: hand || null,
       turn: withRecord ? turn : null,
       outcome: withRecord ? outcome : null,
@@ -1370,9 +1436,9 @@
     if (!state.entries.length) return notify('記録がありません。');
     const q = (s) => `"${String(s).replace(/"/g, '""')}"`;
     const rows = [...state.entries].sort((a, b) => (a.date === b.date ? a.createdAt - b.createdAt : a.date < b.date ? -1 : 1));
-    const lines = [['日付', 'レギュレーション', '自分のデッキ', '名前', '使用デッキ', 'じゃんけん', '先攻/後攻', '勝敗'].map(q).join(',')];
+    const lines = [['日付', '大会', 'レギュレーション', '自分のデッキ', '名前', '使用デッキ', 'じゃんけん', '先攻/後攻', '勝敗'].map(q).join(',')];
     for (const e of rows) {
-      lines.push([e.date, REGS[e.reg], state.myDecks[myKey(e.reg, e.date)] || '', e.name, e.deck, HANDS[e.hand] ? HANDS[e.hand].label : '',
+      lines.push([e.date, e.event || '', REGS[e.reg], myDeckOf(e), e.name, e.deck, HANDS[e.hand] ? HANDS[e.hand].label : '',
         hasRecord(e) ? TURNS[e.turn] : '', hasRecord(e) ? OUTCOMES[e.outcome] : ''].map(q).join(','));
     }
     download(`deck-tracker-records-${todayStr()}.csv`, '\uFEFF' + lines.join('\r\n'), 'text/csv');
