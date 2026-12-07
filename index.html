@@ -115,6 +115,10 @@
     padding: 2px 4px 2px 10px; border-radius: 999px; background: var(--primary-weak); color: #23379b;
   }
   table.matrix td .chip { display: flex; width: max-content; }
+  table.matrix td[data-name] { cursor: pointer; min-width: 56px; }
+  table.matrix td[data-name]:hover { background: #f7f9ff; }
+  table.matrix td[data-name]:empty::after { content: '＋'; color: #c3c8d2; font-size: 1rem; }
+  table.matrix td[data-name] .chip { cursor: default; }
   .reg-original .chip { background: var(--original-weak); color: #1e6b30; }
   .reg-advance .chip { background: var(--advance-weak); color: #8a3a0b; }
   .chip .deck-name { cursor: pointer; }
@@ -377,7 +381,7 @@
     </div>
     <div id="table-container"></div>
     <p class="hint" style="margin-top:10px">
-      デッキ名をタップ（クリック）すると変更できます。× で削除します。同じ日・同じ名前で複数登録した場合は同じマスに並んで表示されます。
+      デッキ名をタップ（クリック）すると変更できます。× で削除します。マスの空いているところ（＋）をタップすると、その人・その日付で新しく登録できます。同じ日・同じ名前で複数登録した場合は同じマスに並んで表示されます。
     </p>
   </section>
 
@@ -828,8 +832,9 @@
 
   function renderAll() {
     renderNameSelect();
-    renderEventSuggestions();
-    renderDeckSuggestions();
+    // 編集・新規登録ダイアログを開いている間は、その内容に合わせた候補を保つ
+    renderEventSuggestions(editing ? editing.date : undefined);
+    renderDeckSuggestions(editing ? editing.reg : undefined, editing ? editing.name : undefined);
     if (currentView === 'input') renderRecent();
     if (currentView === 'table') renderTable();
     if (currentView === 'record') renderRecord();
@@ -845,8 +850,7 @@
   $('#in-date').value = todayStr();
 
   // 大会名の候補：選んだ日付で使った大会を先に、その後は最近使った順
-  function renderEventSuggestions() {
-    const date = $('#in-date').value;
+  function renderEventSuggestions(date = $('#in-date').value) {
     const last = new Map();
     for (const e of state.entries) {
       if (!e.event) continue;
@@ -856,15 +860,15 @@
     const evs = [...last.entries()].sort((a, b) => b[1] - a[1]).map(([ev]) => ev);
     $('#event-suggestions').innerHTML = evs.map((x) => `<option value="${esc(x)}">`).join('');
   }
-  $('#in-date').addEventListener('change', renderEventSuggestions);
+  $('#in-date').addEventListener('change', () => renderEventSuggestions());
   $('#btn-today').addEventListener('click', () => { $('#in-date').value = todayStr(); });
 
-  document.querySelectorAll('input[name=reg]').forEach((r) => r.addEventListener('change', renderDeckSuggestions));
+  document.querySelectorAll('input[name=reg]').forEach((r) => r.addEventListener('change', () => renderDeckSuggestions()));
   $('#in-name').addEventListener('change', () => {
     if (toggleNewName()) $('#in-new-name').focus();
     renderDeckSuggestions();
   });
-  $('#in-new-name').addEventListener('input', renderDeckSuggestions);
+  $('#in-new-name').addEventListener('input', () => renderDeckSuggestions());
 
   bindChoice($('#in-hand'));
   bindChoice($('#in-turn'));
@@ -897,9 +901,7 @@
   }
 
   // 過去に入力したデッキ名を候補に出す（選択中の名前が使ったデッキを優先）
-  function renderDeckSuggestions() {
-    const reg = currentReg();
-    const name = selectedName();
+  function renderDeckSuggestions(reg = currentReg(), name = selectedName()) {
     const count = new Map();
     for (const e of state.entries) {
       if (e.reg !== reg) continue;
@@ -1049,9 +1051,9 @@
       html += `<tr><th class="head-col">${esc(n)}${state.names.includes(n) ? '' : ' <span class="hint">(削除済)</span>'}</th>`;
       for (const d of dates) {
         const list = cell.get(`${d}\u0000${n}`) || [];
-        html += '<td>' + list.map((e) => `
-          <span class="chip">
-            <span class="deck-name" data-edit="${esc(e.id)}" title="タップで編集">${esc(e.deck)}${handEmo(e) ? ` ${handEmo(e)}` : ''}${multiEvent(e.date) ? `<span class="ev-tag">${esc(e.event || '大会名なし')}</span>` : ''}</span>
+        html += `<td data-name="${esc(n)}" data-date="${esc(d)}">` + list.map((e) => `
+          <span class="chip" data-edit="${esc(e.id)}">
+            <span class="deck-name" title="タップで編集">${esc(e.deck)}${handEmo(e) ? ` ${handEmo(e)}` : ''}${multiEvent(e.date) ? `<span class="ev-tag">${esc(e.event || '大会名なし')}</span>` : ''}</span>
             <button data-del="${esc(e.id)}" title="削除" aria-label="削除">×</button>
           </span>`).join('') + '</td>';
       }
@@ -1064,7 +1066,11 @@
   $('#table-container').addEventListener('click', async (ev) => {
     const del = ev.target.closest('[data-del]');
     const edit = ev.target.closest('[data-edit]');
-    if (!del && !edit) return;
+    if (!del && !edit) {
+      const td = ev.target.closest('td[data-name]');
+      if (td && requireStore()) openNew({ reg: tableReg, date: td.dataset.date, name: td.dataset.name });
+      return;
+    }
     if (!requireStore()) return;
     const id = (del || edit).dataset[del ? 'del' : 'edit'];
     const e = state.entries.find((x) => x.id === id);
@@ -1243,8 +1249,37 @@
   bindChoice($('#edit-outcome'));
   $('#edit-record').addEventListener('change', () => { $('#edit-record-box').hidden = !$('#edit-record').checked; });
 
+  function setDialogMode(isNew) {
+    $('#edit-delete').style.display = isNew ? 'none' : '';
+    $('#edit-form button[type=submit]').textContent = isNew ? '登録' : '保存';
+  }
+
+  // 一覧表のマスから新規登録（名前・日付・レギュレーションは押したマスのもの）
+  function openNew({ reg, date, name }) {
+    editing = { isNew: true, reg, date, name };
+    setDialogMode(true);
+    $('#edit-title').textContent = `${name} さん（新規登録）`;
+    $('#edit-sub').textContent = `${formatDate(date)}・${REGS[reg]}`;
+    // 大会：その日・そのレギュレーションで最後に入力した大会を初期値に
+    const last = state.entries.filter((x) => x.reg === reg && x.date === date).sort((a, b) => b.createdAt - a.createdAt)[0];
+    $('#edit-event').value = (last && last.event) || '';
+    $('#edit-deck').value = '';
+    setChoice($('#edit-hand'), '');
+    $('#edit-record').checked = $('#in-record').checked;
+    $('#edit-record-box').hidden = !$('#in-record').checked;
+    setChoice($('#edit-turn'), '');
+    setChoice($('#edit-outcome'), '');
+    renderDeckSuggestions(reg, name);
+    renderEventSuggestions(date);
+    $('#edit-dlg').classList.add('show');
+    $('#edit-deck').focus();
+  }
+
   function openEdit(e) {
     editing = e;
+    setDialogMode(false);
+    renderDeckSuggestions(e.reg, e.name);
+    renderEventSuggestions(e.date);
     $('#edit-title').textContent = `${e.name} さん`;
     $('#edit-sub').textContent = `${formatDate(e.date)}・${REGS[e.reg]}`;
     $('#edit-event').value = e.event || '';
@@ -1256,7 +1291,13 @@
     setChoice($('#edit-outcome'), e.outcome || '');
     $('#edit-dlg').classList.add('show');
   }
-  const closeEdit = () => { $('#edit-dlg').classList.remove('show'); editing = null; };
+  const closeEdit = () => {
+    $('#edit-dlg').classList.remove('show');
+    editing = null;
+    // 入力画面の候補リストを元に戻す
+    renderDeckSuggestions();
+    renderEventSuggestions();
+  };
   $('#edit-cancel').addEventListener('click', closeEdit);
   $('#edit-dlg').addEventListener('click', (ev) => { if (ev.target.id === 'edit-dlg') closeEdit(); });
 
@@ -1272,6 +1313,18 @@
     if (!deck) return notify('デッキ名を入力してください。');
     if (withRecord && (!turn || !outcome)) return notify('戦績を入力する場合は、先攻／後攻と勝敗を選んでください。');
     const event = $('#edit-event').value.trim().slice(0, 60);
+    if (e.isNew) {
+      const entry = { reg: e.reg, date: e.date, name: e.name, deck, createdAt: Date.now() };
+      if (event) entry.event = event;
+      if (hand) entry.hand = hand;
+      if (withRecord) { entry.turn = turn; entry.outcome = outcome; }
+      closeEdit();
+      try {
+        await store.addEntry(entry);
+        toast('登録しました');
+      } catch (err) { writeError(err); }
+      return;
+    }
     const patch = {
       deck,
       event: event || null,
@@ -1288,7 +1341,7 @@
 
   $('#edit-delete').addEventListener('click', async () => {
     const e = editing;
-    if (!e) return;
+    if (!e || e.isNew) return;
     closeEdit();
     if (!await confirmDlg(`${formatDate(e.date)} ${e.name} さんの「${e.deck}」を削除しますか？`, { ok: '削除', danger: true })) return;
     try {
