@@ -98,6 +98,12 @@
   .table-tabs button.active.original { background: var(--original); border-color: var(--original); color: #fff; }
   .table-tabs button.active.advance { background: var(--advance); border-color: var(--advance); color: #fff; }
   .table-wrap { display: inline-block; max-width: 100%; vertical-align: top; overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+  /* 表を画面の高さに収めて中でスクロールさせ、日付の行（上）と名前の列（左）を固定する */
+  .table-wrap:has(table.matrix) {
+    overflow: auto; overscroll-behavior: contain;
+    max-height: calc(100vh - var(--header-h, 0px) - 26px);
+    max-height: calc(100dvh - var(--header-h, 0px) - 26px);
+  }
   table.matrix { border-collapse: separate; border-spacing: 0; font-size: .9rem; }
   table.matrix th, table.matrix td {
     border-bottom: 1px solid var(--border); border-right: 1px solid var(--border);
@@ -400,10 +406,10 @@
       <button class="btn secondary small" id="filter-clear">期間をクリア</button>
       <label class="hint"><input type="checkbox" id="sort-desc"> 新しい日付を左に表示</label>
     </div>
-    <div id="table-container"></div>
-    <p class="hint" style="margin-top:10px">
-      デッキ名をタップ（クリック）すると変更できます。× で削除します。マスの空いているところ（＋）をタップすると、その人・その日付で新しく登録できます。同じ日・同じ名前で複数登録した場合は同じマスに並んで表示されます。
+    <p class="hint" style="margin:0 0 10px">
+      デッキ名をタップ（クリック）すると変更できます。× で削除します。マスの空いているところ（＋）をタップすると、その人・その日付で新しく登録できます。同じ日・同じ名前で複数登録した場合は同じマスに並んで表示されます。表が大きいときは表の中でスクロールでき、日付の行と名前の列は固定されます。
     </p>
+    <div id="table-container"></div>
   </section>
 
   <!-- 戦績管理 -->
