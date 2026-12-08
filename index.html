@@ -145,16 +145,17 @@
     padding: 2px 8px; font-size: .85rem;
   }
   ul.name-list li button.del { color: var(--danger); }
-  ul.name-list li .handle {
+  /* ☰ のつまみでドラッグして並べ替え（名前・戦績共通） */
+  .handle {
     touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none;
     color: #9aa1ad; font-size: 1.2rem; line-height: 1; padding: 6px 8px; margin: -6px 0 -6px -6px;
   }
-  ul.name-list li.dragging {
-    position: relative; z-index: 5; box-shadow: 0 6px 18px rgba(0,0,0,.18);
-    border-color: var(--primary); background: #f7f9ff;
+  li.dragging {
+    position: relative; z-index: 4; box-shadow: 0 6px 18px rgba(0,0,0,.18);
+    border-color: var(--primary) !important; background: #f7f9ff !important;
   }
-  ul.name-list li.dragging .handle { cursor: grabbing; }
-  ul.name-list.sorting { user-select: none; -webkit-user-select: none; }
+  li.dragging .handle { cursor: grabbing; }
+  .sorting { user-select: none; -webkit-user-select: none; }
 
   /* 最近の登録 */
   ul.recent { list-style: none; padding: 0; margin: 0; }
@@ -225,7 +226,7 @@
   .stage-head .stage-tag { margin-left: 0; font-size: .78rem; padding: 1px 8px; }
   .stage-head .sum { color: var(--muted); }
   ul.games { list-style: none; margin: 0; padding: 0; }
-  ul.games li { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 9px 12px; border-top: 1px solid var(--border); cursor: pointer; }
+  ul.games li { display: grid; grid-template-columns: auto 1.6em minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 9px 12px; border-top: 1px solid var(--border); cursor: pointer; }
   ul.games li:first-child { border-top: none; }
   ul.games li:hover { background: #fafbfc; }
   .g-no { color: var(--muted); font-size: .8rem; text-align: right; }
@@ -425,7 +426,7 @@
     </details>
     <div id="games"></div>
     <datalist id="my-deck-suggestions"></datalist>
-    <p class="hint">試合をタップすると編集・削除できます。日付（大会）ごとのボタンで、自分が使ったデッキを記録できます。デッキ別勝率の「先攻」「後攻」は、それぞれ先攻・後攻のときの勝率です。</p>
+    <p class="hint">試合をタップすると編集・削除できます。左の ☰ をドラッグすると、同じ大会（予選・本戦）の中で試合の順番を入れ替えられます（入力し忘れた試合をあとから追加したときなど）。日付（大会）ごとのボタンで、自分が使ったデッキを記録できます。デッキ別勝率の「先攻」「後攻」は、それぞれ先攻・後攻のときの勝率です。</p>
   </section>
 
   <!-- 設定 -->
@@ -598,12 +599,10 @@
   const hasRecord = (e) => !!(TURNS[e.turn] && OUTCOMES[e.outcome]);
   const isMain = (e) => hasRecord(e) && e.stage === 'main';
   const stageTag = (e) => (isMain(e) ? '<span class="stage-tag">本戦</span>' : '');
-  // 予選／本戦の初期値：同じ日・大会で最後に入力した戦績に合わせる（なければ予選）
+  // 予選／本戦の初期値：同じ日・大会で本戦の戦績がすでにあれば本戦（なければ予選）
+  // （並べ替えで登録時刻を入れ替えても変わらないよう、順番ではなく有無で判断）
   function lastStage(reg, date, event) {
-    const last = state.entries
-      .filter((x) => x.reg === reg && x.date === date && (x.event || '') === (event || '') && hasRecord(x))
-      .sort((a, b) => b.createdAt - a.createdAt)[0];
-    return last && last.stage === 'main' ? 'main' : 'prelim';
+    return state.entries.some((x) => x.reg === reg && x.date === date && (x.event || '') === (event || '') && isMain(x)) ? 'main' : 'prelim';
   }
   // いつもどれか1つが選ばれている選択ボタン
   function bindRadio(el) {
@@ -1149,6 +1148,7 @@
   });
 
   function renderRecord() {
+    if ($('#games').classList.contains('sorting')) return; // ドラッグ中は描き直さない
     const games = state.entries.filter((e) => hasRecord(e) && (recReg === 'all' || e.reg === recReg));
 
     // 集計表：先攻／後攻ごとの勝敗数・勝率と合計
@@ -1218,7 +1218,8 @@
             const sc = count(slist);
             return `${stage ? `<div class="stage-head"><span class="stage-tag ${stage}">${STAGES[stage]}</span><span class="sum">${sc.n}戦 ${sc.w}勝${sc.l}敗</span></div>` : ''}
           <ul class="games">${slist.map((e, i) => `
-          <li data-edit="${esc(e.id)}">
+          <li data-edit="${esc(e.id)}" data-key="${esc(e.id)}">
+            <span class="handle" title="ドラッグで並べ替え" aria-label="ドラッグで並べ替え">☰</span>
             <span class="g-no">${i + 1}</span>
             <span class="g-main">
               <span class="nm">${esc(e.name)}</span>${recReg === 'all' ? `<span class="badge ${e.reg}">${REGS[e.reg]}</span>` : ''}
@@ -1294,7 +1295,7 @@
       return;
     }
     const li = ev.target.closest('[data-edit]');
-    if (!li || !requireStore()) return;
+    if (!li || ev.target.closest('.handle') || !requireStore()) return;
     const e = state.entries.find((x) => x.id === li.dataset.edit);
     if (e) openEdit(e);
   });
@@ -1417,7 +1418,7 @@
     if ($('#name-list').classList.contains('sorting')) return; // ドラッグ中は描き直さない
     $('#name-list').innerHTML = state.names.length
       ? state.names.map((n, i) => `
-        <li data-i="${i}">
+        <li data-key="${esc(n)}">
           <span class="handle" title="ドラッグで並べ替え" aria-label="ドラッグで並べ替え">☰</span>
           <span class="nm">${esc(n)}</span>
           <button data-up="${i}" ${i === 0 ? 'disabled' : ''} title="上へ">↑</button>
@@ -1441,11 +1442,13 @@
   });
 
   // ☰ をドラッグして並べ替え（タッチ・マウス共通）
-  (() => {
-    const list = $('#name-list');
+  // root の中の .handle をつかむと、その li を同じリスト（親の ul）の中で動かせる。
+  // 離したときに onDrop({ list, keys, changed }) を呼ぶ（keys は li の data-key を新しい順に並べたもの）
+  function makeSortable(root, onDrop) {
     let drag = null;
+    const keysOf = (list) => [...list.children].filter((x) => x.dataset.key !== undefined).map((x) => x.dataset.key);
     function place(y) {
-      const { li } = drag;
+      const { li, list } = drag;
       let moved = true;
       while (moved) {
         moved = false;
@@ -1464,25 +1467,29 @@
     function autoScroll() {
       if (!drag) return;
       const edge = 60, y = drag.clientY;
-      const head = document.querySelector('header');
-      const topEdge = (head ? Math.max(0, head.getBoundingClientRect().bottom) : 0) + edge; // 固定ヘッダーの下を基準に
-      const r = list.getBoundingClientRect();
+      // 固定表示のヘッダー（と戦績の集計表）の下を基準に
+      const covered = Math.max(0, ...[...document.querySelectorAll('header, .stats-sticky')]
+        .map((el) => el.getBoundingClientRect()).filter((r) => r.height && r.top <= 1).map((r) => r.bottom));
+      const topEdge = covered + edge;
+      const r = drag.list.getBoundingClientRect();
       let dy = y < topEdge ? -Math.ceil((topEdge - y) / 5) : y > innerHeight - edge ? Math.ceil((y - innerHeight + edge) / 5) : 0;
-      if ((dy > 0 && r.bottom <= innerHeight - 10) || (dy < 0 && r.top >= topEdge - edge)) dy = 0; // リストの外まではスクロールしない
+      if ((dy > 0 && r.bottom <= innerHeight - 10) || (dy < 0 && r.top >= covered)) dy = 0; // リストの外まではスクロールしない
       if (dy) {
         const before = scrollY; scrollBy(0, dy);
         if (scrollY !== before) place(drag.clientY + scrollY);
       }
       drag.raf = requestAnimationFrame(autoScroll);
     }
-    list.addEventListener('pointerdown', (ev) => {
+    root.addEventListener('pointerdown', (ev) => {
       const h = ev.target.closest('.handle');
       if (!h || drag || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
-      const li = h.closest('li');
+      const li = h.closest('li[data-key]');
+      if (!li) return;
       ev.preventDefault();
       h.setPointerCapture(ev.pointerId);
-      drag = { li, h, id: ev.pointerId, startY: ev.clientY + scrollY, clientY: ev.clientY, order: [...state.names] };
-      li.classList.add('dragging'); list.classList.add('sorting');
+      drag = { li, list: li.parentElement, id: ev.pointerId, startY: ev.clientY + scrollY, clientY: ev.clientY };
+      drag.before = keysOf(drag.list);
+      li.classList.add('dragging'); root.classList.add('sorting');
       drag.raf = requestAnimationFrame(autoScroll);
     });
     addEventListener('pointermove', (ev) => {
@@ -1491,21 +1498,42 @@
       drag.clientY = ev.clientY;
       place(ev.clientY + scrollY);
     });
-    async function end(ev) {
+    function end(ev) {
       if (!drag || ev.pointerId !== drag.id) return;
-      const { li, order, raf } = drag;
+      const { li, list, before, raf } = drag;
       cancelAnimationFrame(raf);
       drag = null;
-      li.classList.remove('dragging'); list.classList.remove('sorting');
+      li.classList.remove('dragging'); root.classList.remove('sorting');
       li.style.transform = '';
-      const next = [...list.querySelectorAll('li[data-i]')].map((x) => order[+x.dataset.i]);
-      if (ev.type === 'pointercancel' || next.join('\n') === order.join('\n') || !requireStore()) return renderNames();
-      try { await store.setNames(next); } catch (err) { writeError(err); }
-      renderNames();
+      const keys = keysOf(list);
+      onDrop({ list, keys, changed: ev.type !== 'pointercancel' && keys.join('\n') !== before.join('\n') });
     }
     addEventListener('pointerup', end);
     addEventListener('pointercancel', end);
-  })();
+  }
+
+  // 名前の並べ替え
+  makeSortable($('#name-list'), async ({ keys, changed }) => {
+    if (!changed || !requireStore()) return renderNames();
+    const next = keys.filter((n) => state.names.includes(n));
+    for (const n of state.names) if (!next.includes(n)) next.push(n); // ドラッグ中に追加された名前は末尾に
+    try { await store.setNames(next); } catch (err) { writeError(err); }
+    renderNames();
+  });
+
+  // 戦績の並べ替え：同じ大会（予選・本戦）の中で、登録時刻を入れ替えて順番を変える
+  makeSortable($('#games'), async ({ keys, changed }) => {
+    if (!changed || !requireStore()) return renderRecord();
+    const list = keys.map((id) => state.entries.find((x) => x.id === id)).filter(Boolean);
+    const times = list.map((e) => e.createdAt).sort((a, b) => a - b);
+    for (let i = 1; i < times.length; i++) if (times[i] <= times[i - 1]) times[i] = times[i - 1] + 1;
+    const changes = list.map((e, i) => [e.id, times[i]]).filter(([id, t]) => state.entries.find((x) => x.id === id).createdAt !== t);
+    try {
+      for (const [id, t] of changes) await store.updateEntry(id, { createdAt: t });
+      if (changes.length) toast('順番を入れ替えました');
+    } catch (err) { writeError(err); }
+    renderRecord();
+  });
 
   $('#name-list').addEventListener('click', async (ev) => {
     const b = ev.target.closest('button');
