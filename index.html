@@ -219,6 +219,11 @@
   .ev-head .ev-name.none { font-weight: 400; color: var(--muted); }
   .ev-head .sum { color: var(--muted); font-size: .85rem; }
   .ev-tag { display: inline-block; font-size: .72rem; padding: 0 6px; margin-left: 4px; border-radius: 4px; background: rgba(0,0,0,.06); color: var(--muted); font-weight: 400; vertical-align: 1px; }
+  .stage-tag { display: inline-block; font-size: .7rem; padding: 0 5px; margin-left: 4px; border-radius: 4px; background: #fff1e0; color: #b45309; font-weight: 600; vertical-align: 1px; white-space: nowrap; }
+  .stage-tag.prelim { background: #eef1f6; color: #556070; }
+  .stage-head { display: flex; align-items: center; gap: 8px; padding: 5px 12px; border-top: 1px solid var(--border); font-size: .85rem; }
+  .stage-head .stage-tag { margin-left: 0; font-size: .78rem; padding: 1px 8px; }
+  .stage-head .sum { color: var(--muted); }
   ul.games { list-style: none; margin: 0; padding: 0; }
   ul.games li { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 9px 12px; border-top: 1px solid var(--border); cursor: pointer; }
   ul.games li:first-child { border-top: none; }
@@ -351,6 +356,11 @@
         </div>
         <label class="check"><input type="checkbox" id="in-record"> 戦績を入力する</label>
         <div class="record-box" id="in-record-box" hidden>
+          <p class="sub-label">予選／本戦</p>
+          <div class="choice" id="in-stage">
+            <button type="button" data-v="prelim" class="on">予選</button>
+            <button type="button" data-v="main">本戦</button>
+          </div>
           <p class="sub-label">先攻／後攻</p>
           <div class="choice" id="in-turn">
             <button type="button" data-v="first">先攻</button>
@@ -469,6 +479,11 @@
     </div>
     <label class="check"><input type="checkbox" id="edit-record"> 戦績を入力する</label>
     <div class="record-box" id="edit-record-box" hidden>
+      <p class="sub-label">予選／本戦</p>
+      <div class="choice" id="edit-stage">
+        <button type="button" data-v="prelim">予選</button>
+        <button type="button" data-v="main">本戦</button>
+      </div>
       <p class="sub-label">先攻／後攻</p>
       <div class="choice" id="edit-turn">
         <button type="button" data-v="first">先攻</button>
@@ -510,6 +525,7 @@
   const HANDS = { rock: { emo: '✊', label: 'グー' }, scissors: { emo: '✌️', label: 'チョキ' }, paper: { emo: '✋', label: 'パー' } };
   const TURNS = { first: '先攻', second: '後攻' };
   const OUTCOMES = { win: '勝ち', lose: '負け' };
+  const STAGES = { prelim: '予選', main: '本戦' }; // 記録上は本戦のみ stage:'main'、なければ予選
 
   // 画面に表示するデータ（保存先から読み込んだ内容）
   let state = { names: [], entries: [], myDecks: {} };
@@ -553,7 +569,10 @@
     // 追加項目（なくてもよい）
     if (HANDS[e.hand]) out.hand = e.hand;
     if (typeof e.event === 'string' && e.event.trim()) out.event = e.event.trim().slice(0, 60);
-    if (TURNS[e.turn] && OUTCOMES[e.outcome]) { out.turn = e.turn; out.outcome = e.outcome; }
+    if (TURNS[e.turn] && OUTCOMES[e.outcome]) {
+      out.turn = e.turn; out.outcome = e.outcome;
+      if (e.stage === 'main') out.stage = 'main';
+    }
     return out;
   }
 
@@ -577,6 +596,22 @@
   }
 
   const hasRecord = (e) => !!(TURNS[e.turn] && OUTCOMES[e.outcome]);
+  const isMain = (e) => hasRecord(e) && e.stage === 'main';
+  const stageTag = (e) => (isMain(e) ? '<span class="stage-tag">本戦</span>' : '');
+  // 予選／本戦の初期値：同じ日・大会で最後に入力した戦績に合わせる（なければ予選）
+  function lastStage(reg, date, event) {
+    const last = state.entries
+      .filter((x) => x.reg === reg && x.date === date && (x.event || '') === (event || '') && hasRecord(x))
+      .sort((a, b) => b.createdAt - a.createdAt)[0];
+    return last && last.stage === 'main' ? 'main' : 'prelim';
+  }
+  // いつもどれか1つが選ばれている選択ボタン
+  function bindRadio(el) {
+    el.addEventListener('click', (ev) => {
+      const b = ev.target.closest('button[data-v]');
+      if (b) setChoice(el, b.dataset.v);
+    });
+  }
   const handEmo = (e) => (HANDS[e.hand] ? HANDS[e.hand].emo : '');
 
   // 選択ボタン（1つだけ選べる・もう一度押すと解除）
@@ -884,6 +919,11 @@
   bindChoice($('#in-turn'));
   bindChoice($('#in-outcome'));
   $('#in-record').addEventListener('change', () => { $('#in-record-box').hidden = !$('#in-record').checked; });
+  bindRadio($('#in-stage'));
+  const syncInStage = () => setChoice($('#in-stage'), lastStage(currentReg(), $('#in-date').value, $('#in-event').value.trim()));
+  $('#in-event').addEventListener('change', syncInStage);
+  $('#in-date').addEventListener('change', syncInStage);
+  document.querySelectorAll('input[name=reg]').forEach((r) => r.addEventListener('change', syncInStage));
 
   function currentReg() {
     return document.querySelector('input[name=reg]:checked').value;
@@ -946,6 +986,7 @@
     const withRecord = $('#in-record').checked;
     const turn = getChoice($('#in-turn'));
     const outcome = getChoice($('#in-outcome'));
+    const stage = getChoice($('#in-stage')) || 'prelim';
     if (withRecord && !turn) return showMessage('先攻／後攻を選んでください。', 'warn');
     if (withRecord && !outcome) return showMessage('勝敗を選んでください。', 'warn');
 
@@ -954,7 +995,7 @@
     const entry = { reg, date, name, deck, createdAt: Date.now() };
     if (event) entry.event = event;
     if (hand) entry.hand = hand;
-    if (withRecord) { entry.turn = turn; entry.outcome = outcome; }
+    if (withRecord) { entry.turn = turn; entry.outcome = outcome; if (stage === 'main') entry.stage = 'main'; }
 
     submitting = true;
     const btn = $('#entry-form button[type=submit]');
@@ -965,7 +1006,7 @@
       if (isNewName) await store.addName(name);
       await store.addEntry(entry);
 
-      const extra = [hand && `${HANDS[hand].emo}${HANDS[hand].label}`, withRecord && `${TURNS[turn]}・${OUTCOMES[outcome]}`].filter(Boolean).join(' / ');
+      const extra = [hand && `${HANDS[hand].emo}${HANDS[hand].label}`, withRecord && `${STAGES[stage]}・${TURNS[turn]}・${OUTCOMES[outcome]}`].filter(Boolean).join(' / ');
       const msg = `${formatDate(date)}${event ? `（${event}）` : ''} の ${name} さんに「${deck}」を${sameCell.length ? '追記' : '登録'}しました（${REGS[reg]}）。` + (extra ? `\n${extra}` : '');
       showMessage(isNewName ? msg + `\n「${name}」さんを名前リストに追加しました。` : msg, 'ok');
 
@@ -993,7 +1034,7 @@
           <span class="badge ${e.reg}">${REGS[e.reg]}</span>
           <span class="d">${esc(formatDate(e.date))}</span>
           <strong>${esc(e.name)}</strong>
-          <span>${esc(e.deck)}${handEmo(e) ? ` ${handEmo(e)}` : ''}${e.event ? `<span class="ev-tag">${esc(e.event)}</span>` : ''}</span>
+          <span>${esc(e.deck)}${handEmo(e) ? ` ${handEmo(e)}` : ''}${e.event ? `<span class="ev-tag">${esc(e.event)}</span>` : ''}${stageTag(e)}</span>
           ${hasRecord(e) ? `<span class="turn">${TURNS[e.turn]}</span><span class="res ${e.outcome}">${OUTCOMES[e.outcome]}</span>` : ''}
         </li>`).join('')
       : `<li class="hint">${ready ? 'まだ登録がありません。' : '読み込み中…'}</li>`;
@@ -1063,7 +1104,7 @@
         const list = cell.get(`${d}\u0000${n}`) || [];
         html += `<td data-name="${esc(n)}" data-date="${esc(d)}">` + list.map((e) => `
           <span class="chip" data-edit="${esc(e.id)}">
-            <span class="deck-name" title="タップで編集">${esc(e.deck)}${handEmo(e) ? ` ${handEmo(e)}` : ''}${multiEvent(e.date) ? `<span class="ev-tag">${esc(e.event || '大会名なし')}</span>` : ''}</span>
+            <span class="deck-name" title="タップで編集">${esc(e.deck)}${handEmo(e) ? ` ${handEmo(e)}` : ''}${stageTag(e)}${multiEvent(e.date) ? `<span class="ev-tag">${esc(e.event || '大会名なし')}</span>` : ''}</span>
             <button data-del="${esc(e.id)}" title="削除" aria-label="削除">×</button>
           </span>`).join('') + '</td>';
       }
@@ -1171,7 +1212,12 @@
             ${multi ? `<span class="sum">${gc.n}戦 ${gc.w}勝${gc.l}敗</span>` : ''}
             <div class="my-decks">${myBtns}</div>
           </div>
-          <ul class="games">${glist.map((e, i) => `
+          ${(glist.some(isMain)
+            ? [['prelim', glist.filter((e) => !isMain(e))], ['main', glist.filter(isMain)]].filter(([, l]) => l.length)
+            : [[null, glist]]).map(([stage, slist]) => {
+            const sc = count(slist);
+            return `${stage ? `<div class="stage-head"><span class="stage-tag ${stage}">${STAGES[stage]}</span><span class="sum">${sc.n}戦 ${sc.w}勝${sc.l}敗</span></div>` : ''}
+          <ul class="games">${slist.map((e, i) => `
           <li data-edit="${esc(e.id)}">
             <span class="g-no">${i + 1}</span>
             <span class="g-main">
@@ -1185,6 +1231,7 @@
             </span>
           </li>`).join('')}
           </ul>`;
+          }).join('')}`;
         }).join('')}
       </section>`;
     }).join('');
@@ -1257,6 +1304,7 @@
   bindChoice($('#edit-hand'));
   bindChoice($('#edit-turn'));
   bindChoice($('#edit-outcome'));
+  bindRadio($('#edit-stage'));
   $('#edit-record').addEventListener('change', () => { $('#edit-record-box').hidden = !$('#edit-record').checked; });
 
   function setDialogMode(isNew) {
@@ -1273,6 +1321,7 @@
     // 大会：その日・そのレギュレーションで最後に入力した大会を初期値に
     const last = state.entries.filter((x) => x.reg === reg && x.date === date).sort((a, b) => b.createdAt - a.createdAt)[0];
     $('#edit-event').value = (last && last.event) || '';
+    setChoice($('#edit-stage'), lastStage(reg, date, $('#edit-event').value));
     $('#edit-deck').value = '';
     setChoice($('#edit-hand'), '');
     $('#edit-record').checked = $('#in-record').checked;
@@ -1299,6 +1348,7 @@
     $('#edit-record-box').hidden = !hasRecord(e);
     setChoice($('#edit-turn'), e.turn || '');
     setChoice($('#edit-outcome'), e.outcome || '');
+    setChoice($('#edit-stage'), isMain(e) ? 'main' : 'prelim');
     $('#edit-dlg').classList.add('show');
   }
   const closeEdit = () => {
@@ -1320,6 +1370,7 @@
     const withRecord = $('#edit-record').checked;
     const turn = getChoice($('#edit-turn'));
     const outcome = getChoice($('#edit-outcome'));
+    const stage = getChoice($('#edit-stage')) || 'prelim';
     if (!deck) return notify('デッキ名を入力してください。');
     if (withRecord && (!turn || !outcome)) return notify('戦績を入力する場合は、先攻／後攻と勝敗を選んでください。');
     const event = $('#edit-event').value.trim().slice(0, 60);
@@ -1327,7 +1378,7 @@
       const entry = { reg: e.reg, date: e.date, name: e.name, deck, createdAt: Date.now() };
       if (event) entry.event = event;
       if (hand) entry.hand = hand;
-      if (withRecord) { entry.turn = turn; entry.outcome = outcome; }
+      if (withRecord) { entry.turn = turn; entry.outcome = outcome; if (stage === 'main') entry.stage = 'main'; }
       closeEdit();
       try {
         await store.addEntry(entry);
@@ -1341,6 +1392,7 @@
       hand: hand || null,
       turn: withRecord ? turn : null,
       outcome: withRecord ? outcome : null,
+      stage: withRecord && stage === 'main' ? 'main' : null,
     };
     closeEdit();
     try {
@@ -1568,10 +1620,10 @@
     if (!state.entries.length) return notify('記録がありません。');
     const q = (s) => `"${String(s).replace(/"/g, '""')}"`;
     const rows = [...state.entries].sort((a, b) => (a.date === b.date ? a.createdAt - b.createdAt : a.date < b.date ? -1 : 1));
-    const lines = [['日付', '大会', 'レギュレーション', '自分のデッキ', '名前', '使用デッキ', 'じゃんけん', '先攻/後攻', '勝敗'].map(q).join(',')];
+    const lines = [['日付', '大会', 'レギュレーション', '自分のデッキ', '名前', '使用デッキ', 'じゃんけん', '予選/本戦', '先攻/後攻', '勝敗'].map(q).join(',')];
     for (const e of rows) {
       lines.push([e.date, e.event || '', REGS[e.reg], myDeckOf(e), e.name, e.deck, HANDS[e.hand] ? HANDS[e.hand].label : '',
-        hasRecord(e) ? TURNS[e.turn] : '', hasRecord(e) ? OUTCOMES[e.outcome] : ''].map(q).join(','));
+        hasRecord(e) ? STAGES[isMain(e) ? 'main' : 'prelim'] : '', hasRecord(e) ? TURNS[e.turn] : '', hasRecord(e) ? OUTCOMES[e.outcome] : ''].map(q).join(','));
     }
     download(`deck-tracker-records-${todayStr()}.csv`, '\uFEFF' + lines.join('\r\n'), 'text/csv');
   });
